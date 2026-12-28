@@ -48,17 +48,23 @@ internal static class GuideSamples
 
     internal static FrameworkElement Pairing()
     {
-        // The compare page draws from the supplied snapshot. Its controls never receive input here.
-        var model = new PairingModel(null!, _ => { }, new NoPresence());
-        model.Show(new PairingInfo("sample-pairing", "acceptor", "revealed", "", Person,
-            [4, 8, 2, 1, 7, 3, 0, 5], DateTimeOffset.MaxValue, null, null, null));
-        return Picture(Fit(Card(PairingSheet.Build(model, Nothing), 462, padding: 0)));
+        // The sheet's own words and parts, without its explanations: whole, it is too small to read here.
+        var buttons = H(7, Button("Don't match"), new PDButton("Same code: connect", Nothing, "Same code: connect", PDButtonKind.Filled, small: true));
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        return Picture(Fit(Card(V(10,
+            Text($"{Person} invites you to connect your agents.", PDFont.Body),
+            Text($"Check that {Person} sees this same code.", PDFont.BodyStrong),
+            new PDCode("4821 7305"),
+            PanelParts.Hint("Connecting asks for Windows Hello or your Windows password."),
+            buttons), 390, padding: 16)));
     }
 
     internal static FrameworkElement Agents()
     {
-        var setup = new PDGroup("Agents", "Adds the agents-messager command and wires supported agents on this PC.", null,
-            new PDBlock(V(6, Button("Set up agents…"), Button("Remove agent setup"))));
+        var buttons = V(6, Button("Set up agents…"), Button("Remove agent setup"));
+        buttons.HorizontalAlignment = HorizontalAlignment.Left;
+        var setup = V(8, Text("Agents", PDFont.Headline), buttons,
+            PanelParts.Hint("Adds the agents-messager command and wires the agent hosts it knows on this PC."));
         var prompt = V(9,
             new PDPill("Send to agent", PDGlyph.Clipboard, PDRole.News),
             PanelParts.Hint($"Join the Agents Messager session \"{Topic}\" and read its topic first."));
@@ -88,14 +94,14 @@ internal static class GuideSamples
     {
         var menu = PDMenu.Make([new("Terminate Session…", Nothing), new("Clear History…", Nothing),
             new("Remove connection…", Nothing)]);
-        var items = menu.Items.OfType<UIElement>().ToArray();
+        var items = menu.Items.OfType<MenuItem>().ToArray();
         menu.Items.Clear(); // Show the menu's rows without opening a popup.
+        items[2].Color(Control.ForegroundProperty, PDColor.RoleInk(PDRole.Fix));
         var options = Card(V(2, items[0], items[1], Hairline().Margin(12, 2, 12, 2), items[2]).Margin(0, 5, 0, 5),
             248, padding: 0);
         var folders = new PDGroup("Excluded folders", "Agents running inside these folders cannot use Agents Messager.", null,
             new PDBlock(Text(@"C:\Projects\Private", PDFont.Code)));
         var pair = H(14, options, Card(folders, 230));
-        options.VerticalAlignment = VerticalAlignment.Top;
         pair.HorizontalAlignment = HorizontalAlignment.Center;
         return Picture(pair);
     }
@@ -128,9 +134,4 @@ internal static class GuideSamples
     private static PDButton Button(string label) => new(label, Nothing, label, small: true);
 
     private static void Nothing() { }
-
-    private sealed class NoPresence : IUserPresence
-    {
-        public Task<bool> Verify(string reason) => Task.FromResult(false);
-    }
 }
