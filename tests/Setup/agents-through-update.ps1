@@ -372,6 +372,20 @@ $steps = [ordered]@{
         $children.Add((Start-Program $exe '--background'))
         Wait-App '1.0.0'
     }
+    'A start that is blocked ends inside the 30 seconds the setup watches, without a message box' = {
+        Quit-App
+        Wait-Until 'The app never quit.' { -not (Get-AppProcess) }
+        $lock = [IO.File]::Open((Join-Path $data 'log.jsonl'), 'Open', 'Read', 'None')
+        try {
+            $starting = Start-Program $exe @('--updated-from', '1.0.0', '--background')
+            $children.Add($starting)
+            Assert-That ($starting.WaitForExit(25000) -and $starting.ExitCode -eq 1) 'The blocked app did not end with an error in time.'
+        } finally {
+            $lock.Dispose()
+        }
+        $children.Add((Start-Program $exe '--background'))
+        Wait-App '1.0.0'
+    }
     'A locked Codex config stops cleanup before any other part' = {
         $oldApp = Get-AppProcess | Select-Object -First 1
         $lock = [IO.File]::Open($codex, 'Open', 'Read', 'None')
@@ -401,6 +415,17 @@ $steps = [ordered]@{
     }
     'Install 1.0.1 while all six commands are still running' = {
         Invoke-AgentUpdate '1.0.1' 0
+        Wait-App '1.0.1'
+        Check-Agents
+        Check-Install '1.0.1'
+        Check-Claude '1.0.1'
+        Check-Data
+    }
+    'Repair 1.0.1 by hand while the app and all six commands are running' = {
+        $oldApp = Get-AppProcess | Select-Object -First 1
+        Assert-That ((Wait-Setup (Start-Setup '1.0.1' 'repair')) -eq 0) 'The setup by hand failed.'
+        $newApp = Get-AppProcess | Select-Object -First 1
+        Assert-That ($oldApp.HasExited -and $newApp) 'The setup did not start the app again.'
         Wait-App '1.0.1'
         Check-Agents
         Check-Install '1.0.1'
