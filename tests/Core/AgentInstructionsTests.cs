@@ -105,7 +105,6 @@ public sealed class AgentInstructionsTests : CLITestCase
         start.ArgumentList.Add(MacPath("Scripts", "gen-agent-instructions.sh").Replace(Path.DirectorySeparatorChar, '/'));
         var bashOut = outDir.Replace(Path.DirectorySeparatorChar, '/');
         start.ArgumentList.Add(bashOut);
-        // The pinned generator already writes to this directory. Newer pins take it explicitly.
         start.ArgumentList.Add(bashOut + "/windows");
         using var process = Process.Start(start)!;
         var token = TestContext.Current.CancellationToken;
