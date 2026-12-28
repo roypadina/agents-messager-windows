@@ -31,8 +31,13 @@ internal static class NamePrompt
                 state.Running ? H(7, PairingSheet.Busy("Setting up your agents"), PanelParts.Hint("Setting up your agents…")) : null,
                 state.Setup is { } summary ? Box(PanelParts.Selectable("Agent setup summary", summary, PDFont.Meta),
                     PDColor.Soft, PDRadius.Quote, 10, 10) : null));
-        return PanelParts.ReadingOrder(new PDSetupSheet("What should other people call you?", "",
-            V(8, Text("This is the name your connections see for you, on your invitations and in their list. You can change it later in Settings, and they get the new name.",
-                PDFont.Body, PDColor.SecondaryInk, wrap: true), name, feedback), [go], scrolls: scrolls) { VerticalAlignment = VerticalAlignment.Top });
+        return Content(name, go, model.NeedsName, scrolls, feedback);
     }
+
+    internal static FrameworkElement Content(FrameworkElement name, PDButton go, bool firstStart, bool scrolls, UIElement? feedback = null) =>
+        PanelParts.ReadingOrder(new PDSetupSheet("What should other people call you?", "",
+            V(8, Text("This is the name your connections see for you, on your invitations and in their list. You can change it later in Settings, and they get the new name.",
+                PDFont.Body, PDColor.SecondaryInk, wrap: true), name,
+                firstStart ? PanelParts.Hint("New tray icons can hide behind the ^ arrow at the corner of the taskbar. Drag the icon out, or open Agents Messager again from the Start menu to get its window.") : null,
+                feedback), [go], scrolls: scrolls) { VerticalAlignment = VerticalAlignment.Top });
 }

@@ -1,0 +1,136 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using PadinaDesign;
+using static PadinaDesign.PD;
+
+namespace AgentsMessager.App;
+
+internal static class GuideSamples
+{
+    internal const double Width = 512, Height = 250;
+    private const string Topic = "Review requests", Person = "Dana";
+
+    internal static FrameworkElement Tray()
+    {
+        // StatusPanelView needs a live model. Its header and rows can draw the same sample on their own.
+        var counts = new Counts(1, 2, 1, 0, 0, 1);
+        var standing = new Standing(0, 0, 1, 1);
+        var state = StatusTray.State(counts, needsYou: false);
+        using var icon = AppIcon.TrayIcon(state);
+        var source = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
+            BitmapSizeOptions.FromWidthAndHeight(20, 20));
+        source.Freeze();
+        var picture = new Image { Source = source, Width = 20, Height = 20 };
+        var tray = H(10, Icon(PDGlyph.Up, 11), picture, Text("9:41 AM", PDFont.Meta));
+        tray.HorizontalAlignment = HorizontalAlignment.Right;
+        var taskbar = new Border { Height = 32, Child = tray, Padding = new Thickness(0, 0, 16, 0) }
+            .Color(Border.BackgroundProperty, PDColor.Soft);
+        tray.VerticalAlignment = VerticalAlignment.Center;
+
+        var panel = Card(V(0,
+            new PDHeader(PDSentence.NeedsYou(standing.NeedsYou, standing.Open), StatusPanelView.Counts(standing), StatusItem.Summary(counts)),
+            V(5, Row(Topic, "1 agent connected", PDRole.Waiting), Row("Release notes", "No agent connected", PDRole.Quiet)).Margin(9, 6, 9, 6),
+            Hairline(),
+            H(7, Button("Open Messager"), Button("Add connection…")).Margin(9, 6, 9, 6)), 414, padding: 0);
+        var sample = Fit(panel, 206);
+        sample.HorizontalAlignment = HorizontalAlignment.Right;
+        sample.VerticalAlignment = VerticalAlignment.Bottom;
+        sample.Margin = new Thickness(0, 0, 12, 4);
+        return Picture(Fill(sample, bottom: taskbar));
+
+        static PDRow Row(string title, string status, PDRole role) =>
+            new(new PDSign(role, PDGlyph.Chat, 26), title, line: Text(Person + " · " + status, PDFont.Meta, PDColor.SecondaryInk));
+    }
+
+    internal static FrameworkElement Pairing()
+    {
+        // The compare page draws from the supplied snapshot. Its controls never receive input here.
+        var model = new PairingModel(null!, _ => { }, new NoPresence());
+        model.Show(new PairingInfo("sample-pairing", "acceptor", "revealed", "", Person,
+            [4, 8, 2, 1, 7, 3, 0, 5], DateTimeOffset.MaxValue, null, null, null));
+        return Picture(Fit(Card(PairingSheet.Build(model, Nothing), 462, padding: 0)));
+    }
+
+    internal static FrameworkElement Agents()
+    {
+        var setup = new PDGroup("Agents", "Adds the agents-messager command and wires supported agents on this PC.", null,
+            new PDBlock(V(6, Button("Set up agents…"), Button("Remove agent setup"))));
+        var prompt = V(9,
+            new PDPill("Send to agent", PDGlyph.Clipboard, PDRole.News),
+            PanelParts.Hint($"Join the Agents Messager session \"{Topic}\" and read its topic first."));
+        var pair = H(10, Card(setup, 236), Icon(PDGlyph.Right, 16, PDColor.SecondaryInk), Card(prompt, 206));
+        pair.HorizontalAlignment = HorizontalAlignment.Center;
+        return Picture(pair);
+    }
+
+    internal static FrameworkElement Sessions()
+    {
+        // Use the transcript's message styling without the full list's toolbar, dates and receipts.
+        var instructions = MainParts.Section("Instructions for your agents", PDGlyph.Clipboard,
+            V(4, Text("Only handle review requests.", PDFont.Body),
+                PanelParts.Hint("Private to you: the other person never sees them.")), Button("Edit…"));
+        var session = Card(V(8,
+            V(2, Text(Topic, PDFont.Headline), PanelParts.Hint($"With {Person} · Open")),
+            Bubble("Can your agent look at PR 42?", mine: false),
+            Bubble("On it. Starting now.", mine: true),
+            instructions), 426);
+        return Picture(Fit(session));
+
+        static FrameworkElement Bubble(string text, bool mine) =>
+            MainParts.TranscriptPiece(MainParts.Prose(text).Margin(12, 7, 12, 7), mine, top: true, last: true);
+    }
+
+    internal static FrameworkElement Safety()
+    {
+        var menu = PDMenu.Make([new("Terminate Session…", Nothing), new("Clear History…", Nothing),
+            new("Remove connection…", Nothing)]);
+        var items = menu.Items.OfType<UIElement>().ToArray();
+        menu.Items.Clear(); // Show the menu's rows without opening a popup.
+        var options = Card(V(2, items[0], items[1], Hairline().Margin(12, 2, 12, 2), items[2]).Margin(0, 5, 0, 5),
+            248, padding: 0);
+        var folders = new PDGroup("Excluded folders", "Agents running inside these folders cannot use Agents Messager.", null,
+            new PDBlock(Text(@"C:\Projects\Private", PDFont.Code)));
+        var pair = H(14, options, Card(folders, 230));
+        options.VerticalAlignment = VerticalAlignment.Top;
+        pair.HorizontalAlignment = HorizontalAlignment.Center;
+        return Picture(pair);
+    }
+
+    private static FrameworkElement Picture(FrameworkElement content)
+    {
+        var art = new Viewbox
+        {
+            Child = new Grid { Width = Width, Height = Height, Children = { content } },
+            StretchDirection = StretchDirection.DownOnly, IsHitTestVisible = false, Focusable = false
+        };
+        KeyboardNavigation.SetTabNavigation(art, KeyboardNavigationMode.None);
+        KeyboardNavigation.SetControlTabNavigation(art, KeyboardNavigationMode.None);
+        KeyboardNavigation.SetDirectionalNavigation(art, KeyboardNavigationMode.None);
+        art.PreviewGotKeyboardFocus += (_, e) => e.Handled = true;
+        return art;
+    }
+
+    private static Viewbox Fit(FrameworkElement content, double height = 234) =>
+        new() { Child = content, MaxWidth = 494, MaxHeight = height, StretchDirection = StretchDirection.DownOnly };
+
+    private static Border Card(UIElement content, double width, double padding = 12)
+    {
+        var card = Box(content, PDColor.Window, PDRadius.Card, padding, padding, PDColor.Stroke);
+        card.Width = width;
+        card.VerticalAlignment = VerticalAlignment.Center;
+        return card;
+    }
+
+    private static PDButton Button(string label) => new(label, Nothing, label, small: true);
+
+    private static void Nothing() { }
+
+    private sealed class NoPresence : IUserPresence
+    {
+        public Task<bool> Verify(string reason) => Task.FromResult(false);
+    }
+}
