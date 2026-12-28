@@ -31,7 +31,8 @@ internal static class Cleanup
             part = "start at sign-in";
             var signIn = new SignInStart(title, exe, StartOptions.Background);
             if (signIn.State != SignInState.Off) signIn.TurnOff();
-            return RemoveClaude(exe);
+            RemoveClaude(exe);
+            return 0;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or AMError)
         {
@@ -52,8 +53,10 @@ internal static class Cleanup
     }
 
     // Setup calls claude.exe more than once. Bound the whole operation and its child processes.
-    private static int RemoveClaude(string exe)
+    // Best effort: a claude.exe that fails or hangs would otherwise block every uninstall. The README has the commands to do it by hand.
+    private static void RemoveClaude(string exe)
     {
+        var problem = "it did not start";
         try
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
@@ -62,14 +65,21 @@ internal static class Cleanup
             if (worker is not null)
             {
                 if (worker.WaitForExit(TimeSpan.FromSeconds(39)))
-                    return worker.ExitCode == 0 ? 0 : Failed("Claude Code setup");
-                worker.Kill(entireProcessTree: true);
+                {
+                    if (worker.ExitCode == 0) return;
+                    problem = "it failed";
+                }
+                else
+                {
+                    problem = "it took too long";
+                    worker.Kill(entireProcessTree: true);
+                }
             }
-            return Failed("Claude Code setup");
         }
-        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException or AggregateException)
         {
-            return Failed("Claude Code setup", e);
+            problem = e.GetType().Name;
         }
+        Trace.TraceWarning($"Uninstall left the Claude Code setup behind: {problem}.");
     }
 }
