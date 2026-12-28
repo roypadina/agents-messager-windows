@@ -297,7 +297,8 @@ $steps = [ordered]@{
         & $dotnet build (Join-Path $PSScriptRoot 'Fixture') --artifacts-path (Join-Path $Out 'fixture-build') -o (Split-Path $fixture)
         Assert-That ($LASTEXITCODE -eq 0) 'Fixture build failed.'
         $broken = Join-Path $Out 'broken'
-        $options = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-p:PublishSingleFile=true',
+        # With its own .NET: beside the app's files it would look for .NET there, and wait behind a message box.
+        $options = @('-c', 'Release', '-r', 'win-x64', '--self-contained', '-p:PublishSingleFile=true',
             '--artifacts-path', (Join-Path $Out 'broken-build'), '-o', $broken)
         & $dotnet publish (Join-Path $PSScriptRoot 'Broken') @options
         Assert-That ($LASTEXITCODE -eq 0) 'Broken app build failed.'
