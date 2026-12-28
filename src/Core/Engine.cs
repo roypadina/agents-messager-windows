@@ -208,6 +208,18 @@ public sealed partial class Engine : Actor
                 File.SetUnixFileMode(Home.Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         });
         Quietly(() => { if (File.Exists(Log.Path)) lastRunWrote = File.GetLastWriteTimeUtc(Log.Path); });
+        var lines = ReadHistory();
+        long size = 0;
+        Quietly(() => size = new FileInfo(Log.Path).Length);
+        if (size > Config.CompactBytes)
+        {
+            Quietly(() => Log.RewriteLines(snapshot =>
+            {
+                var keep = State.KeepIndices(snapshot, NowMs);
+                return snapshot.Where((_, i) => keep.Contains(i)).ToList();
+            }));
+            lines = ReadHistory();
+        }
         // a crashed rewrite leaves `.log.jsonl.<uuid>.tmp`: it can hold message text
         Quietly(() =>
         {
@@ -219,17 +231,6 @@ public sealed partial class Engine : Actor
                     Quietly(() => Files.Retrying(start, () => File.Delete(file)));
             }
         });
-        List<byte[]> lines = [];
-        Quietly(() => lines = Log.ReadLines());
-        long size = 0;
-        Quietly(() => size = new FileInfo(Log.Path).Length);
-        if (size > Config.CompactBytes)
-        {
-            var keep = State.KeepIndices(lines, NowMs);
-            var i = -1;
-            Quietly(() => Log.Rewrite(_ => keep.Contains(++i)));
-            Quietly(() => lines = Log.ReadLines());
-        }
         S = State.Replay(lines, NowMs);
         BackfillReceipts();
         var v1 = State.V1Scan(lines);
@@ -260,6 +261,20 @@ public sealed partial class Engine : Actor
         StartFiles();
     });
 
+    private List<byte[]> ReadHistory()
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try { return Log.ReadLines(); }
+            catch (AMError) when (Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5))
+            {
+                Thread.Sleep(50);  // a virus scanner or backup may still have the log open
+            }
+            catch (AMError error) { throw new AMError($"Cannot read the session history: {error.Message}"); }
+        }
+    }
+
     /// <summary>The unfinished posts of removed chats (their `left` carries the title) leave the log as soon as they are done, also after a restart.</summary>
     internal void ScrubGone() =>
         Scrub.UnionWith(S.Outbox.Values.Where(p => S.Gone.Contains(State.ChatId(p.Plaintext))).Select(p => p.Pid));
@@ -270,6 +285,7 @@ public sealed partial class Engine : Actor
         EndDrainSleep();
         foreach (var t in FileWork.Sleep.Values)
             _ = t.CancelAsync();
+        if (FileWork.ActiveSave is { } saver) Quietly(saver.Abort);
         Transport.Stop();  // sessions stay as they are: the app's sockets close next and every waiter sees EOF and reconnects after the restart
     });
 

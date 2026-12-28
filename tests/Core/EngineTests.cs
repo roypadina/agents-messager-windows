@@ -84,6 +84,46 @@ public sealed class EnginePairingTests : EngineTestCase
 public sealed class EngineChatTests : EngineTestCase
 {
     [Fact]
+    public async Task UnreadableHistoryDoesNotPruneSavedRulesOrApprovals()
+    {
+        var (a, b) = await Paired();
+        await a.E.AllowFiles(FileUse.Send, null, b.Pub);
+        await a.E.SetApprovalGate(true);
+        await a.E.AllowEveryAgent(ApprovalScope.EverySession(b.Pub));
+        await a.E.Stop();
+        var history = a.Home.File("log.jsonl");
+        var rules = a.Home.File("file-rules.json");
+        var approvals = a.Home.File("approvals.json");
+        var saved = new[] { history, rules, approvals }.Select(File.ReadAllBytes).ToArray();
+        var started = Stopwatch.GetTimestamp();
+        using (File.Open(history, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var error = await Assert.ThrowsAsync<AMError>(() => Peer("Alice", a.Home, config: Config() with { CompactBytes = 1 }));
+            Assert.StartsWith("Cannot read the session history:", error.Message);
+            Assert.True(Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(4));
+        }
+        Assert.Equal(saved[0], File.ReadAllBytes(history));
+        Assert.Equal(saved[1], File.ReadAllBytes(rules));
+        Assert.Equal(saved[2], File.ReadAllBytes(approvals));
+    }
+
+    [Fact]
+    public async Task StartWaitsForATemporaryHistoryLock()
+    {
+        var (a, _) = await Paired();
+        await a.E.Stop();
+        Task<Peer> restarting;
+        using (File.Open(a.Home.File("log.jsonl"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            restarting = Peer("Alice", a.Home, config: Config() with { CompactBytes = 1 });
+            await Pause();
+            Assert.False(restarting.IsCompleted);
+        }
+        var again = await restarting;
+        Assert.Single(await again.E.Connections());
+    }
+
+    [Fact]
     public async Task CreateSendReceiveReply()
     {
         var (a, b) = await Paired();

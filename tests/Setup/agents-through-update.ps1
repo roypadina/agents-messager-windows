@@ -22,6 +22,13 @@ $registry = Join-Path $uninstallKeys $appKey
 $legacyKey = Join-Path $uninstallKeys 'AgentsMessager'
 $codexHome = Join-Path $Out 'codex'
 $codex = Join-Path $codexHome 'config.toml'
+$claudeBin = Join-Path $Out 'claude-bin'
+$claudeHome = Join-Path $Out 'claude-state'
+$claudeState = Join-Path $claudeHome 'state.json'
+$claudeCache = Join-Path $claudeHome 'cache'
+$setupState = Join-Path $data 'setup-state.json'
+$originalPath = $env:PATH
+$originalClaudeHome = $env:AM_TEST_CLAUDE_HOME
 $logs = Join-Path $Out 'logs'
 $fixture = Join-Path $Out 'fixture/setup-fixture.dll'
 $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
@@ -87,6 +94,20 @@ function Check-Install([string]$Version) {
     Assert-That ($installed.Code -eq 0 -and $installed.Text -ceq $Version) "Expected CLI $Version, saw $(Output-Of $installed)."
     $pluginVersion = (Get-Content -LiteralPath (Join-Path $bin '../.claude-plugin/plugin.json') -Raw | ConvertFrom-Json).version
     Assert-That ($pluginVersion -ceq $Version) "Expected Claude Code plugin $Version, saw '$pluginVersion'."
+}
+
+function Check-Claude([string]$Version) {
+    $plugin = Join-Path $claudeCache "$Version/.claude-plugin/plugin.json"
+    Wait-Until "Claude Code and setup-state.json did not reach $Version." {
+        if (-not ((Test-Path -LiteralPath $claudeState) -and (Test-Path -LiteralPath $setupState) -and
+            (Test-Path -LiteralPath $plugin))) { return $false }
+        $registered = Get-Content -LiteralPath $claudeState -Raw | ConvertFrom-Json
+        $stamped = Get-Content -LiteralPath $setupState -Raw | ConvertFrom-Json
+        $cached = Get-Content -LiteralPath $plugin -Raw | ConvertFrom-Json
+        $registered.marketplace -ieq (Join-Path $install 'claude-marketplace') -and
+            $registered.version -ceq $Version -and $stamped.version -ceq $Version -and
+            -not $stamped.failure -and $cached.version -ceq $Version
+    }
 }
 
 function Wait-App([string]$Version) {
@@ -264,10 +285,10 @@ function Invoke-AgentUpdate([string]$Version, [int]$ExpectedExit) {
 }
 
 $steps = [ordered]@{
-    'Build two versions and a setup whose new app exits with an error' = {
+    'Build the three versions and the Claude Code stand-in' = {
         Assert-That ([Environment]::Is64BitOperatingSystem -and [Environment]::UserInteractive -and
             [Environment]::OSVersion.Version.Build -ge 22000) 'An interactive Windows 11 x64 runner is required.'
-        foreach ($path in $install, $data, $registry, $legacyKey, $shortcut, $codexHome) {
+        foreach ($path in $install, $data, $registry, $legacyKey, $shortcut, $codexHome, $claudeHome) {
             Assert-That (-not (Test-Path -LiteralPath $path)) "A fixture already exists at $path. Use a fresh runner."
         }
         Assert-That (-not $env:AGENTS_MESSAGER_HOME) 'Use the test runner default app data path.'
@@ -278,23 +299,33 @@ $steps = [ordered]@{
             '--artifacts-path', (Join-Path $Out 'broken-build'), '-o', $broken)
         & $dotnet publish (Join-Path $PSScriptRoot 'Broken') @options
         Assert-That ($LASTEXITCODE -eq 0) 'Broken app build failed.'
-        foreach ($version in '1.0.0', '1.0.1') {
+        $options = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-p:PublishSingleFile=true',
+            '--artifacts-path', (Join-Path $Out 'claude-build'), '-o', $claudeBin)
+        & $dotnet publish (Join-Path $PSScriptRoot 'Claude') @options
+        Assert-That ($LASTEXITCODE -eq 0) 'Claude Code stand-in build failed.'
+        foreach ($version in '1.0.0', '1.0.1', '1.0.2') {
             $source = Join-Path $Out "publish $version"
             & (Join-Path $repo 'publish.ps1') -Version $version -Out $source
+            if ($version -ceq '1.0.2') {
+                Copy-Item -LiteralPath (Join-Path $broken 'Broken.exe') -Destination (Join-Path $source 'Agents Messager.exe') -Force
+            }
             & (Join-Path $kit 'build-setup.ps1') -Script (Join-Path $repo 'setup.iss') -Source $source -Out (Join-Path $Out $version)
             Assert-That ([IO.File]::Exists((Join-Path $Out "$version/$setupName"))) "Expected $setupName for $version."
         }
-        Copy-Item -LiteralPath (Join-Path $broken 'Broken.exe') -Destination (Join-Path $source 'Agents Messager.exe') -Force
-        & (Join-Path $kit 'build-setup.ps1') -Script (Join-Path $repo 'setup.iss') -Source $source -Out (Join-Path $Out '1.0.2')
     }
     'Lay out the script install and seed the made-up app data' = {
-        [void][IO.Directory]::CreateDirectory($bin)
+        [void][IO.Directory]::CreateDirectory($install)
         [void][IO.Directory]::CreateDirectory($codexHome)
         $env:CODEX_HOME = $codexHome
+        # Setup and its watched child inherit this process environment on the per-user runner.
+        $env:PATH = "$claudeBin;$originalPath"
+        $env:AM_TEST_CLAUDE_HOME = $claudeHome
+        $found = Get-Command claude.exe -CommandType Application | Select-Object -First 1
+        Assert-That ($found.Source -ieq (Join-Path $claudeBin 'claude.exe')) 'The Claude Code stand-in is missing from PATH.'
         Set-Content -LiteralPath $codex 'model = "example"'
         $first = Join-Path $Out 'publish 1.0.0'
         Copy-Item -LiteralPath (Join-Path $first 'Agents Messager.exe') -Destination $exe
-        Copy-Item -LiteralPath (Join-Path $first 'claude-marketplace/plugin/bin/agents-messager.exe') -Destination $cli
+        Copy-Item -LiteralPath (Join-Path $first 'claude-marketplace') -Destination $install -Recurse
         Set-Content -LiteralPath (Join-Path $install 'uninstall.ps1') '# Left by the script installer'
         New-Item -Path $legacyKey -Force | Out-Null
         New-ItemProperty -LiteralPath $legacyKey -Name DisplayName -Value 'Agents Messager' | Out-Null
@@ -307,7 +338,7 @@ $steps = [ordered]@{
         $link.TargetPath = $exe
         $link.WorkingDirectory = $install
         $link.Save()
-        $wire = Invoke-Cli @('setup', '--cli', '--codex')
+        $wire = Invoke-Cli @('setup', '--cli', '--codex', '--claude')
         Assert-That ($wire.Code -eq 0) "Could not wire the script install: $(Output-Of $wire)"
         $script:chat = & $dotnet $fixture seed $data
         Assert-That ($LASTEXITCODE -eq 0 -and $script:chat -match '^([A-Z0-9]{4}-){3}[A-Z0-9]{4}$') 'Could not seed a connection and chat.'
@@ -322,13 +353,46 @@ $steps = [ordered]@{
         # Silent setup leaves an existing installation closed.
         if (-not (Get-AppProcess)) { $children.Add((Start-Program $exe '--background')) }
         Wait-App '1.0.0'
+        Check-Claude '1.0.0'
         Check-Data
+    }
+    'A quit during failed startup still exits with an error' = {
+        Quit-App
+        Wait-Until 'The app never quit.' { -not (Get-AppProcess) }
+        $lock = [IO.File]::Open((Join-Path $data 'log.jsonl'), 'Open', 'Read', 'None')
+        try {
+            $starting = Start-Program $exe @('--updated-from', '0.9.0', '--background')
+            $children.Add($starting)
+            Wait-AgentPipes 0
+            Quit-App
+            Assert-That ($starting.WaitForExit(15000) -and $starting.ExitCode -eq 1) 'The watched app did not report startup failure.'
+        } finally {
+            $lock.Dispose()
+        }
+        $children.Add((Start-Program $exe '--background'))
+        Wait-App '1.0.0'
+    }
+    'A locked Codex config stops cleanup before any other part' = {
+        $oldApp = Get-AppProcess | Select-Object -First 1
+        $lock = [IO.File]::Open($codex, 'Open', 'Read', 'None')
+        try {
+            $cleanup = Start-Program $exe '--cleanup'
+            $children.Add($cleanup)
+            Assert-That ($cleanup.WaitForExit(15000) -and $cleanup.ExitCode -eq 1) 'Cleanup did not fail on the locked config.'
+        } finally {
+            $lock.Dispose()
+        }
+        Assert-That (-not $oldApp.HasExited) 'Cleanup quit the running app.'
+        Check-Install '1.0.0'
+        Check-Claude '1.0.0'
+        $links = 'HKCU:\Software\Classes\agents-messager\shell\open\command'
+        Assert-That ((Get-Item -LiteralPath $links).GetValue('') -ieq ('"' + $exe + '" "%1"')) 'Cleanup removed the invite link.'
     }
     'Start MCP, hook wait and CLI wait from both locations' = {
         $copy = Join-Path $Out 'plugin-copy'
         [void][IO.Directory]::CreateDirectory($copy)
         $copiedCli = Join-Path $copy 'agents-messager.exe'
-        Copy-Item -LiteralPath $cli -Destination $copiedCli
+        Copy-Item -LiteralPath (Join-Path $claudeCache '1.0.0/bin/agents-messager.exe') -Destination $copiedCli
         foreach ($location in (@{ installed = $cli; copied = $copiedCli }).GetEnumerator()) {
             Start-Agent "$($location.Key)-mcp" $location.Value 'mcp'
             Start-Agent "$($location.Key)-hook" $location.Value @('hook', 'wait')
@@ -340,6 +404,7 @@ $steps = [ordered]@{
         Wait-App '1.0.1'
         Check-Agents
         Check-Install '1.0.1'
+        Check-Claude '1.0.1'
         Check-Data
     }
     'Fail startup of 1.0.2 and restore 1.0.1' = {
@@ -347,9 +412,13 @@ $steps = [ordered]@{
         $log = Get-Content -LiteralPath (Join-Path $logs 'update-1.0.2.log') -Raw
         Assert-That ($log.Contains('Program ended with exit code 1.') -and $log.Contains('Restoring the previous installation.')) (
             'Setup did not log the intended startup failure and rollback. See update-1.0.2.log.')
+        $failedPlugin = Join-Path $claudeCache '1.0.2/.claude-plugin/plugin.json'
+        Assert-That ((Get-Content -LiteralPath $failedPlugin -Raw | ConvertFrom-Json).version -ceq '1.0.2') (
+            'The broken app did not refresh the cached plugin before it failed.')
         Wait-App '1.0.1'
         Check-Agents
         Check-Install '1.0.1'
+        Check-Claude '1.0.1'
         Check-Data
     }
     'Uninstall while the original commands run and keep the app data' = {
@@ -360,6 +429,9 @@ $steps = [ordered]@{
         Assert-That ($config -ceq 'model = "example"') "Expected only the unrelated Codex setting. Saw: $config"
         $path = [Environment]::GetEnvironmentVariable('Path', 'User')
         Assert-That ($bin -notin ($path -split ';')) "Uninstall left the command on PATH: $path"
+        $registered = Get-Content -LiteralPath $claudeState -Raw | ConvertFrom-Json
+        Assert-That (-not $registered.marketplace -and -not $registered.version -and
+            -not (Test-Path -LiteralPath $claudeCache)) 'Uninstall left the Claude Code plugin or marketplace behind.'
         Check-Data
         $history = Join-Path $data 'log.jsonl'
         Assert-That ([IO.File]::Exists($history) -and [IO.File]::ReadAllText($history).Contains($script:chat)) (
@@ -393,6 +465,8 @@ try {
             Set-Content -LiteralPath (Join-Path $logs "$($agent.Name)-stderr.log") $agent.Errors.Result
         }
     }
+    $env:PATH = $originalPath
+    $env:AM_TEST_CLAUDE_HOME = $originalClaudeHome
 }
 
 Write-Host "$script:failures setup checks failed. Logs: $logs"

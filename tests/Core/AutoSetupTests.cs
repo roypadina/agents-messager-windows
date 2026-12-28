@@ -30,6 +30,7 @@ public sealed class AutoSetupTests : IDisposable
             [ "$1 $2" = "plugin list" ] && cat "$FAKE_STATE" 2>/dev/null
             [ "$1 $2" = "plugin install" ] && echo "agents-messager@agents-messager  enabled" > "$FAKE_STATE"
             [ "$1 $2" = "plugin uninstall" ] && rm -f "$FAKE_STATE"
+            [ "$1 $2 $3" = "plugin marketplace add" ] && [ -f "$FAKE_STAMP" ] && cp "$FAKE_STAMP" "$FAKE_STAMP.during"
             exit 0
             """);
     }
@@ -40,7 +41,7 @@ public sealed class AutoSetupTests : IDisposable
         new Dictionary<string, string>
         {
             ["HOME"] = HomeDir, ["CODEX_HOME"] = CodexHome, ["PATH"] = (claude ? root + "/bin:" : "") + "/usr/bin:/bin", ["FAKE_LOG"] = Log,
-            ["FAKE_STATE"] = root + "/state", ["FAKE_FAIL"] = fail,
+            ["FAKE_STATE"] = root + "/state", ["FAKE_FAIL"] = fail, ["FAKE_STAMP"] = StateFile,
         }, binary ?? Bin, Market)
     { UserPath = null };
 
@@ -144,6 +145,23 @@ public sealed class AutoSetupTests : IDisposable
     }
 
     // MARK: after an update
+
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData("1.1")]
+    public void InterruptedRefreshRunsOnBothVersions(string next)
+    {
+        Auto("1.0").Run();
+        Assert.IsType<AutoSetup.Outcome.Refreshed>(Auto("1.1").Run());
+        var during = Read(StateFile + ".during")!;
+        Assert.NotEqual(Read(StateFile), during);
+        File.WriteAllText(StateFile, during);
+
+        var before = Calls().Length;
+        Assert.True(Assert.IsType<AutoSetup.Outcome.Refreshed>(Auto(next).Run()).Ok);
+        Assert.Contains("plugin update agents-messager@agents-messager --scope user", Calls()[before..]);
+        Assert.IsType<AutoSetup.Outcome.Nothing>(Auto(next).Run());
+    }
 
     [Fact]
     public void testUpdateRefreshesPluginAndRewritesTheCodexBlockOfAMovedApp()

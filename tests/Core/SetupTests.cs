@@ -129,7 +129,55 @@ public sealed class SetupTests : IDisposable
         Assert.Equal(["plugin list", "plugin uninstall agents-messager@agents-messager", "plugin marketplace remove agents-messager"], Calls()[^3..]);
     }
 
+    [Theory]
+    [InlineData("other")]
+    [InlineData("own")]
+    [InlineData("unknown")]
+    public void SetupCleanupChecksTheClaudeMarketplaceSource(string source)
+    {
+        UnixOnly();
+        var path = source == "own" ? Market : "/example/another copy/claude-marketplace";
+        var listing = source == "unknown" ? "exit 1" : $"echo '[{{\"name\":\"agents-messager\",\"source\":\"directory\",\"path\":\"{path}\"}}]'";
+        FakeClaude(Path.Combine(root, "bin", "claude"), $$"""
+            echo "$*" >> "$FAKE_LOG"
+            [ "$*" = "plugin marketplace list --json" ] && { {{listing}}; exit 0; }
+            [ "$*" = "plugin list" ] && echo "agents-messager@agents-messager"
+            exit 0
+            """);
+
+        Assert.True(Make().UninstallClaude(ownCopyOnly: true).Ok);
+        if (source == "other")
+            Assert.Equal(["plugin marketplace list --json"], Calls());
+        else
+            Assert.Equal(["plugin marketplace list --json", "plugin list", "plugin uninstall agents-messager@agents-messager",
+                "plugin marketplace remove agents-messager"], Calls());
+    }
+
+    [Fact]
+    public void AScriptOnlyClaudeDoesNotBlockSetupCleanup()
+    {
+        FakeClaude(Path.Combine(root, "winbin", "claude.cmd"), "echo ran >> \"$FAKE_LOG\"");
+        Assert.True(Win().UninstallClaude(ownCopyOnly: true).Ok);
+        Assert.False(Win().Uninstall([Setup.Part.Claude]).Ok);
+        Assert.Empty(Calls());
+    }
+
     // MARK: codex
+
+    [Fact]
+    public void SetupCleanupRemovesOnlyItsOwnManagedCodexCommand()
+    {
+        var original = "model = \"example\"\n";
+        var other = Path.Combine(root, "Other install", "agents-messager.exe");
+        Write(original, Config);
+        Assert.True(Win(binary: other).Install([Setup.Part.Codex]).Ok);
+        var foreign = Read(Config);
+        Assert.True(Win().UninstallCodex(ownCopyOnly: true).Ok);
+        Assert.Equal(foreign, Read(Config));
+        Assert.True(Win().Install([Setup.Part.Codex]).Ok);
+        Assert.True(Win().UninstallCodex(ownCopyOnly: true).Ok);
+        Assert.Equal(original, Read(Config));
+    }
 
     [Fact]
     public void testCodexInsertIdempotentUninstallRestoresFile()

@@ -203,6 +203,7 @@ internal sealed class FileWork
     internal readonly Dictionary<string, CancellationTokenSource> Sleep = new(StringComparer.Ordinal);
     internal readonly List<(string Chat, string Msg, string Id, bool Asked)> Queue = [];  // to save, one after the other; asked: the user said yes to this very file
     internal bool Saving;
+    internal FileSaver? ActiveSave;
     internal readonly Dictionary<string, List<long>> Stamps = new(StringComparer.Ordinal);  // "send|person" / "save|person": files under a standing yes in the last hour
     internal readonly Dictionary<string, HashSet<string>> No = new(StringComparer.Ordinal);  // person -> hashes the user said no to, whichever agent asks
     internal readonly Dictionary<string, List<DateTimeOffset>> NoAt = new(StringComparer.Ordinal);  // agent session -> when
@@ -229,6 +230,10 @@ public sealed partial class Engine
 {
     internal const long FileKeepMs = 3 * DayMs;  // as long as the relay keeps it
     internal const long UploadMaxMs = DayMs;
+    private int fileTransfers;
+
+    /// <summary>Read by the updater without waiting for the actor, including while a transfer waits on the relay.</summary>
+    internal bool FilesMoving => Volatile.Read(ref fileTransfers) > 0;
 
     /// <summary>The payload field `fc`: this side takes files.</summary>
     internal int? TakesFiles => FileWork.Settings.TakeFiles == false ? null : FileSeal.MaxMB;
@@ -774,7 +779,15 @@ public sealed partial class Engine
             // A paused session holds up only its own files; `ContinueChat` wakes the lane.
             while (!Stopped && S.Fsends.Values.Where(x => x.Yes && x.Person == person && S.Chats.GetValueOrDefault(x.Chat)?.State != ChatState.Paused).OrderBy(x => x.At).ThenBy(x => x.Id, StringComparer.Ordinal).FirstOrDefault() is { } x)
             {
-                var r = NowMs - x.At > UploadMaxMs ? new Step.Again(FileWork.Progress.GetValueOrDefault(x.Id)?.Why ?? "the session was paused") : await Upload(x);
+                Step r;
+                if (NowMs - x.At > UploadMaxMs)
+                    r = new Step.Again(FileWork.Progress.GetValueOrDefault(x.Id)?.Why ?? "the session was paused");
+                else
+                {
+                    Interlocked.Increment(ref fileTransfers);
+                    try { r = await Upload(x); }
+                    finally { Interlocked.Decrement(ref fileTransfers); }
+                }
                 if (Stopped)
                     return;
                 if (!S.Fsends.ContainsKey(x.Id))  // taken back meanwhile
@@ -819,6 +832,13 @@ public sealed partial class Engine
         _ => "no connection to the relay"
     };
 
+    private async Task WaitForFileRetry(int attempt)
+    {
+        Interlocked.Decrement(ref fileTransfers);
+        try { await Task.Delay(TimeSpan.FromSeconds(Config.RetryBase * (attempt + 1) * 0.5)); }
+        finally { Interlocked.Increment(ref fileTransfers); }
+    }
+
     private async Task<Step> Upload(FileSend x)
     {
         if (S.Connections.GetValueOrDefault(x.Person) is not { State: ConnState.Active, Blocked: not true } c || !Uri.TryCreate(c.Relay, UriKind.Absolute, out var o))
@@ -860,13 +880,14 @@ public sealed partial class Engine
                 // A few tries here: a hiccup must not start the file over.
                 FileAnswer answer = new FileAnswer.Retry("");
                 var number = n;
-                for (var k = 0; k < 4; k++)
+                for (var k = 0; k < 4 && !Stopped; k++)
                 {
                     answer = await Off(() => Transport.FilePut(o, c.Box, c.SendToken, p.Ref.Id, number, piece));
                     if (answer is not FileAnswer.Retry || !S.Fsends.ContainsKey(x.Id) || Stopped)
                         break;
-                    await Task.Delay(TimeSpan.FromSeconds(Config.RetryBase * (k + 1) * 0.5));
+                    await WaitForFileRetry(k);
                 }
+                if (Stopped) return new Step.Again("");
                 switch (answer)
                 {
                     case FileAnswer.No(404, _): return new Step.Again("the relay no longer has it");
@@ -988,9 +1009,11 @@ public sealed partial class Engine
                 while (!Stopped && FileWork.Queue.Count != 0)
                 {
                     var q = FileWork.Queue[0];
+                    Interlocked.Increment(ref fileTransfers);
                     try { await Save(q.Chat, q.Msg, q.Id, q.Asked); }
                     finally
                     {
+                        Interlocked.Decrement(ref fileTransfers);
                         FileWork.Queue.RemoveAll(x => x.Id == q.Id);
                         FileWork.Progress.Remove(q.Id);
                     }
@@ -1015,7 +1038,7 @@ public sealed partial class Engine
         FileWork.Progress[id] = new FileProgress(0, count);
         OnChange?.Invoke();
         FileSaver saver;
-        try { saver = new FileSaver(FileSettingsCore().Folder, f.Name, f.Ref.Size); }
+        try { FileWork.ActiveSave = saver = new FileSaver(FileSettingsCore().Folder, f.Name, f.Ref.Size); }
         catch (Exception e)
         {
             Wait(e.Message);
@@ -1028,12 +1051,12 @@ public sealed partial class Engine
             {
                 FileAnswer answer = new FileAnswer.Retry("");
                 var number = n;
-                for (var k = 0; k < 6; k++)
+                for (var k = 0; k < 6 && !Stopped; k++)
                 {
                     answer = await Off(() => Transport.FileGet(id, number));
                     if (answer is not FileAnswer.Retry || Stopped)
                         break;
-                    await Task.Delay(TimeSpan.FromSeconds(Config.RetryBase * (k + 1) * 0.5));
+                    await WaitForFileRetry(k);
                 }
                 if (Stopped || S.Chats.GetValueOrDefault(chat) is not { State: not ChatState.Closed } || S.Connections.GetValueOrDefault(person)?.Blocked == true || FindFile(chat, msg, id) is null)
                     return;
@@ -1107,7 +1130,11 @@ public sealed partial class Engine
                 if (st.Joined.ContainsKey(chat) && Allowed(sid, chat) && !st.Excluded)
                     NoticeAndDeliver(sid, Doorbell.FileSaved(chat, 1));
         }
-        finally { saver.Abort(); }
+        finally
+        {
+            FileWork.ActiveSave = null;
+            saver.Abort();
+        }
     }
 
     internal const string WhySecret = "it looks like a key or a password", WhyLies = "its content does not fit its name";

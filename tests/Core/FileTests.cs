@@ -27,9 +27,10 @@ public sealed class FileTests : EngineTestCase
     private SessionInfo Info(string id) => new() { Id = id, Agent = "claude", Cwd = Folder, Stable = $"st-{id}" };
 
     /// <summary>a1 of a and b1 of b take part in one session.</summary>
-    private async Task<(Peer A, Peer B, string Chat)> Setup(bool join = true)
+    private async Task<(Peer A, Peer B, string Chat)> Setup(bool join = true, double? retry = null)
     {
-        var (a, b) = await Paired(Config() with { FilesFolder = into, FilesPerHour = 3 });
+        var config = Config() with { FilesFolder = into, FilesPerHour = 3 };
+        var (a, b) = await Paired(retry is { } seconds ? config with { RetryBase = seconds } : config);
         await a.E.Hello(Info("a1"));
         await b.E.Hello(Info("b1"));
         var id = (await a.E.Create("bob", "Plan", "start", "a1")).ChatId;
@@ -558,6 +559,91 @@ public sealed class FileTests : EngineTestCase
     }
 
     // MARK: When things go wrong
+
+    [Fact]
+    public async Task UploadMovesDuringAPutButNotBetweenTriesAndResumesAfterStop()
+    {
+        var (a, b, chat) = await Setup(retry: 4);
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var hits = 0;
+        Relay.FileAnswer = (call, _, n) =>
+        {
+            if (call != "put" || n != 1) return null;
+            if (Interlocked.Increment(ref hits) == 1)
+            {
+                first.SetResult();
+                return new FileAnswer.Retry("busy");
+            }
+            second.TrySetResult();
+            release.Wait(TimeSpan.FromSeconds(15));
+            return new FileAnswer.Retry("busy");
+        };
+        try
+        {
+            var send = await Send(a, chat, Write("resume.txt", new string('a', FileSeal.Piece + 12)));
+            await a.E.AnswerSend(send.Id, yes: true);
+            await first.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await Eventually("idle during retry delay", () => !a.E.FilesMoving);
+            Assert.Null(Assert.Single(await a.E.FileUploads()).Progress.Why);
+            await second.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var state = Assert.Single(await a.E.Chats());
+            await a.E.Append(new Rec { T = "chat", At = Clock.Ms, Chat = state with { State = ChatState.Paused } });
+            Assert.True(a.E.FilesMoving);
+            await a.E.ContinueChat(chat);
+            await a.E.Stop();
+        }
+        finally
+        {
+            Relay.FileAnswer = null;
+            release.Set();
+        }
+        await Eventually("the interrupted put returned", () => !a.E.FilesMoving);
+        var again = await Peer("Alice", a.Home, config: Config() with { FilesFolder = into });
+        await Eventually("uploaded after restart", async () => (await Item(b))?.Name == "resume.txt");
+        Assert.Empty(await again.E.FileUploads());
+        Assert.Single((await b.E.Chats())[0].Messages, m => m.Files is not null);
+    }
+
+    [Fact]
+    public async Task StoppingASaveRemovesItsPartialFileAndItCanBeAskedForAgain()
+    {
+        var (a, b, chat) = await Setup();
+        var contents = new string('b', FileSeal.Piece + 12);
+        await Arrived(a, b, chat, Write("save.txt", contents));
+        var message = (await Last(b))!.Id;
+        var inGet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        Relay.FileAnswer = (call, _, n) =>
+        {
+            if (call != "get" || n != 1) return null;
+            inGet.TrySetResult();
+            release.Wait(TimeSpan.FromSeconds(15));
+            return new FileAnswer.Retry("busy");
+        };
+        try
+        {
+            await b.E.SaveFiles(chat, message);
+            await inGet.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.True(b.E.FilesMoving);
+            Assert.EndsWith(".part", Assert.Single(List(into)));
+            await b.E.Stop();
+            Assert.Empty(List(into));
+        }
+        finally
+        {
+            Relay.FileAnswer = null;
+            release.Set();
+        }
+        await Eventually("the interrupted get returned", () => !b.E.FilesMoving);
+        var again = await Peer("Bob", b.Home, config: Config() with { FilesFolder = into });
+        Assert.Equal(FileState.Waiting, await State(again));
+        await again.E.SaveFiles(chat, message);
+        await Eventually("saved after restart", async () => await State(again) == FileState.Saved);
+        Assert.Equal(["save.txt"], List(into));
+        Assert.Equal(contents, File.ReadAllText(Path.Combine(into, "save.txt")));
+    }
 
     [Fact]
     public async Task UploadGoesOnAfterTroubleAndARestart()

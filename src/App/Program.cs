@@ -19,7 +19,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         // The uninstaller waits on the parent. This worker only runs the bounded Claude Code step.
-        if (args is [Cleanup.ClaudeWorker]) return Cleanup.RunClaude();
+        if (args is [Cleanup.ClaudeWorker]) return Cleanup.RunClaude(Executable());
 
         var options = StartOptions.Start(args);
         Desktop? desktop = null;
@@ -165,36 +165,42 @@ internal static class Program
             if (stopping is not null) return;
             try
             {
-                if (!home.IsTestHome)  // a test copy must not take over the links
-                {
-                    try { LinkHandler.Register(exe); }
-                    catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
-                    {
-                        Trace.TraceWarning("invite links are not registered: " + e.GetType().Name);  // pasting a link still works
-                    }
-                }
-                var existingInstall = AppStart.RanBefore(home);
-                if (options.Link is { } link) start.OpenLink(link);
-                starting = start.Start();
+                starting = Start(options);
                 await starting;
-                if (stopping is not null) return;
-                if (options.Open) ShowMain(start.Model!.Tab, true);
-                else if (!options.Quiet && start.Settings!.NeedsName) ShowName(start.Model!.Tab);
-                await kit!.Begin(options.Outcome, existingInstall, options.Quiet);
-                if (stopping is not null) return;
-                Ready = true;
-                SystemEvents.PowerModeChanged += PowerModeChanged;
-                SystemEvents.SessionSwitch += SessionSwitch;
-                foreach (var request in pending) _ = Handle(request);
-                pending.Clear();
-                if (options.Install) await kit.InstallUpdate();
+                if (stopping is null && options.Install) await kit!.InstallUpdate();
             }
             catch (Exception error)
             {
+                exitCode = 1;
                 if (stopping is not null) return;
                 StartError(error, home, SetupWatches, Ready);
                 await End(1);
             }
+        }
+
+        private async Task Start(StartOptions options)
+        {
+            if (!home.IsTestHome)  // a test copy must not take over the links
+            {
+                try { LinkHandler.Register(exe); }
+                catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+                {
+                    Trace.TraceWarning("invite links are not registered: " + e.GetType().Name);  // pasting a link still works
+                }
+            }
+            var existingInstall = AppStart.RanBefore(home);
+            if (options.Link is { } link) start.OpenLink(link);
+            await start.Start();
+            if (stopping is not null) return;
+            if (options.Open) ShowMain(start.Model!.Tab, true);
+            else if (!options.Quiet && start.Settings!.NeedsName) ShowName(start.Model!.Tab);
+            await kit!.Begin(options.Outcome, existingInstall, options.Quiet);
+            if (stopping is not null) return;
+            Ready = true;
+            SystemEvents.PowerModeChanged += PowerModeChanged;
+            SystemEvents.SessionSwitch += SessionSwitch;
+            foreach (var request in pending) _ = Handle(request);
+            pending.Clear();
         }
 
         internal void Receive(string message)
@@ -407,28 +413,47 @@ internal static class Program
 
         private async Task Finish()
         {
-            stopTaking();
-            SystemEvents.PowerModeChanged -= PowerModeChanged;
-            SystemEvents.SessionSwitch -= SessionSwitch;
-            kit?.Dispose();
-            kit = null;
-            popups?.Dispose();
-            tray?.Dispose();
-            if (start.Model is { } model) model.PropertyChanged -= ModelChanged;
             // A quit can arrive while Runtime.Start is still opening the socket.
-            try { if (starting is { } startTask) await startTask; }
-            catch (Exception) { }
-            settings?.CloseForShutdown();
-            main?.CloseForShutdown();
-            try { await start.Stop(); }
-            catch (Exception error) { Trace.TraceError("Agents Messager stop failed: " + error.GetType().Name); }
+            try
+            {
+                stopTaking();
+                try { if (starting is { } startTask) await startTask.WaitAsync(TimeSpan.FromSeconds(10)); }
+                catch (Exception) { exitCode = 1; }
+                SystemEvents.PowerModeChanged -= PowerModeChanged;
+                SystemEvents.SessionSwitch -= SessionSwitch;
+                kit?.Dispose();
+                kit = null;
+                popups?.Dispose();
+                tray?.Dispose();
+                if (start.Model is { } model) model.PropertyChanged -= ModelChanged;
+                settings?.CloseForShutdown();
+                main?.CloseForShutdown();
+            }
+            finally
+            {
+                try
+                {
+                    var stop = start.Stop();
+                    // A timed-out start can still be holding the engine that Stop needs.
+                    if (starting is not { IsCompleted: false }) await stop;
+                }
+                catch (Exception error) { Trace.TraceError("Agents Messager stop failed: " + error.GetType().Name); }
+            }
         }
 
         private async Task End(int exitCode = 0)
         {
             if (exitCode != 0) this.exitCode = exitCode;
-            await Stop();
-            if (!app.Dispatcher.HasShutdownStarted) app.Shutdown(this.exitCode);
+            try { await Stop(); }
+            catch (Exception error)
+            {
+                this.exitCode = 1;
+                Trace.TraceError("Agents Messager shutdown failed: " + error.GetType().Name);
+            }
+            finally
+            {
+                if (!app.Dispatcher.HasShutdownStarted) app.Shutdown(this.exitCode);
+            }
         }
     }
 }

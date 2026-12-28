@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -187,7 +188,9 @@ public sealed class Setup
     /// Runs claude with the caller's env (off Windows with PATH widened like WakeAdapters: an app launch has only /usr/bin:/bin).
     /// Output merged; a start failure is exit -1.
     /// </summary>
-    private (int Code, string Out) Claude(string bin, params string[] args)
+    private (int Code, string Out) Claude(string bin, params string[] args) => Claude(bin, args, includeErrors: true);
+
+    private (int Code, string Out) Claude(string bin, string[] args, bool includeErrors)
     {
         var info = new ProcessStartInfo(bin)
         {
@@ -206,7 +209,7 @@ public sealed class Setup
         }
         using var p = new Process { StartInfo = info };
         p.OutputDataReceived += Add;
-        p.ErrorDataReceived += Add;
+        if (includeErrors) p.ErrorDataReceived += Add;
         try
         {
             p.Start();
@@ -282,12 +285,37 @@ public sealed class Setup
         return Result(ok, lines);
     }
 
-    private (bool Ok, ImmutableList<string> Lines) UninstallClaude()
+    private bool? OwnMarketplace(string bin)
+    {
+        var result = Claude(bin, ["plugin", "marketplace", "list", "--json"], includeErrors: false);
+        if (result.Code != 0) return null;
+        try
+        {
+            using var list = JsonDocument.Parse(result.Out);
+            if (list.RootElement.ValueKind != JsonValueKind.Array) return null;
+            foreach (var entry in list.RootElement.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("name", out var name)
+                    || name.ValueKind != JsonValueKind.String || name.GetString() != "agents-messager"
+                    || !entry.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String
+                    || path.GetString() is not { Length: > 0 } source)
+                    continue;
+                return Marketplace is { } m && (SamePath(source, m)
+                    || SamePath(source, Path.Combine(m, ".claude-plugin", "marketplace.json")));
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException || Files.IsFileError(e)) { }
+        return null;
+    }
+
+    internal (bool Ok, ImmutableList<string> Lines) UninstallClaude(bool ownCopyOnly = false)
     {
         string[][] cmds = [["plugin", "uninstall", PluginId], ["plugin", "marketplace", "remove", "agents-messager"]];
         if (DryRun) return Result(true, ["claude: (skipped when not installed)", .. cmds.Select(c => "  " + Command(c))]);
-        if (ClaudeScript() is { } script) return (false, ByHand(script, cmds));
+        if (ClaudeScript() is { } script) return (ownCopyOnly, ByHand(script, cmds));  // no executable for automatic cleanup
         if (ClaudeBinary() is not { } bin) return Result(true, "claude: not found, skipped");
+        var own = ownCopyOnly ? OwnMarketplace(bin) : null;
+        if (own == false) return Result(true, "claude: another copy's marketplace, skipped");
         List<string> lines = [];
         var ok = true;
         if (PluginInstalled(bin) == true)
@@ -295,9 +323,11 @@ public sealed class Setup
             var u = Claude(bin, cmds[0]);
             ok = u.Code == 0;
             lines.Add(ok ? $"{Command(cmds[0])}: ok" : Failed(cmds[0], u));
+            if (!ok && ownCopyOnly) return Result(false, lines);
         }
         else lines.Add("claude: plugin not installed");
         var r = Claude(bin, cmds[1]);  // best effort: it may simply not be added
+        if (own == true && r.Code != 0) return Result(false, [.. lines, Failed(cmds[1], r)]);
         lines.Add($"{Command(cmds[1])}: " + (r.Code == 0 ? "ok" : $"not removed (exit {r.Code}), probably not added"));
         return Result(ok, lines);
     }
@@ -397,7 +427,28 @@ public sealed class Setup
         catch (Exception e) when (IsFileError(e)) { return Result(false, $"codex: FAILED {e.Message}"); }
     }
 
-    private (bool Ok, ImmutableList<string> Lines) UninstallCodex()
+    private bool SamePath(string a, string b) => Path.IsPathFullyQualified(a) && string.Equals(
+        AgentsMessager.Home.Resolved(a), AgentsMessager.Home.Resolved(b),
+        Windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private bool IsOurCommand(IEnumerable<string> block)
+    {
+        var lines = block.Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')).ToArray();
+        if (lines is not ["[mcp_servers.agents-messager]", ..] || lines.Skip(1).Any(line => line.StartsWith('['))) return false;
+        var commands = lines.Select(line => Regex.Match(line, """^command\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*(?:#.*)?$"""))
+            .Where(match => match.Success).ToArray();
+        if (commands is not [var command]) return false;
+        var value = command.Groups[1].Value;
+        if (value[0] == '\'') return SamePath(value[1..^1], Binary);
+        try
+        {
+            using var parsed = JsonDocument.Parse(value);  // the basic strings setup writes are also JSON strings
+            return parsed.RootElement.GetString() is { } path && SamePath(path, Binary);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
+    }
+
+    internal (bool Ok, ImmutableList<string> Lines) UninstallCodex(bool ownCopyOnly = false)
     {
         var cfg = CodexConfig;
         if (DryRun) return Result(true, $"codex: remove the lines from {Begin} to {End} in {cfg}, nothing else");
@@ -407,6 +458,8 @@ public sealed class Setup
             if (Files.ReadIfExists(url) is not { } d) return Result(true, $"codex: no {cfg}, nothing to remove");
             var lines = ReadText(d).Split('\n').ToList();
             if (BlockRange(lines) is not var (start, count)) return Result(true, $"codex: no managed block in {cfg}");
+            if (ownCopyOnly && !IsOurCommand(lines.Skip(start).Take(count)))
+                return Result(true, $"codex: another command in the managed block in {cfg}, skipped");
             // install put one blank line before the block (unless the file was empty): take it with the block.
             if (start > 0 && lines[start - 1].All(c => c == '\r')) { start--; count++; }
             lines.RemoveRange(start, count);

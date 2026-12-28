@@ -6,15 +6,13 @@ public sealed class KitModelTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
     private static readonly Counts Counts = new(2, 4, 1, 0, 0);
-    private static readonly FileUpload Upload = new("send", "chat", ["notes.txt"], "", null, new(0, 2));
 
     [Fact]
     public void UpdateWaitsForTheMostImportantWork()
     {
         var pairing = new PairingInfo("pair", "inviter", "revealed", "peer", "Dana", [], Now, null, null, null);
-        var progress = new Dictionary<string, FileProgress>();
         string? Why(bool setup, bool sending, bool code, bool approval, bool question) =>
-            UpdateBusy.Reason(setup, sending ? [Upload] : [], progress, [Session("chat")], code ? [pairing] : [], approval, question);
+            UpdateBusy.Reason(setup, sending, code ? [pairing] : [], approval, question);
 
         Assert.Equal("your agents are being set up", Why(true, true, true, true, true));
         Assert.Equal("a file is being sent or saved", Why(false, true, true, true, true));
@@ -22,13 +20,7 @@ public sealed class KitModelTests
         Assert.Equal("an agent is waiting for your approval", Why(false, false, false, true, true));
         Assert.Equal("a file question is waiting for you", Why(false, false, false, false, true));
         Assert.Null(Why(false, false, false, false, false));
-        progress.Add("file-being-saved", new(0, 2));
-        Assert.Equal("a file is being sent or saved", Why(false, false, false, false, true));
-        Assert.Null(UpdateBusy.Reason(false, [Upload], new Dictionary<string, FileProgress> { [Upload.Id] = Upload.Progress },
-            [Session("chat") with { State = ChatState.Paused }], [pairing with { State = "needsContinue" }], false, false));
-        var cannotSend = new FileProgress(1, 2, "no connection to the relay");
-        Assert.Null(UpdateBusy.Reason(false, [Upload with { Progress = cannotSend }],
-            new Dictionary<string, FileProgress> { [Upload.Id] = cannotSend }, [Session("chat")], [], false, false));
+        Assert.Null(UpdateBusy.Reason(false, false, [pairing with { State = "needsContinue" }], false, false));
     }
 
     [Fact]

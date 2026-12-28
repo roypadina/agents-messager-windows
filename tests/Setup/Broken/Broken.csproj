@@ -3,4 +3,7 @@
     <OutputType>WinExe</OutputType>
     <Version>1.0.2</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Core/Core.csproj" />
+  </ItemGroup>
 </Project>

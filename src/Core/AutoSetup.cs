@@ -10,6 +10,8 @@ namespace AgentsMessager;
 /// </summary>
 public sealed class AutoSetup
 {
+    private const string RefreshPending = "refresh pending";
+
     public abstract record Outcome
     {
         private Outcome() { }
@@ -61,14 +63,18 @@ public sealed class AutoSetup
         catch (Exception e) when (e is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private void Save(string? failure)
+    private bool Save(string? failure, string? version = null)
     {
-        var o = new JsonObject { ["version"] = Version };
+        var o = new JsonObject { ["version"] = version ?? Version };
         if (failure is not null) o["failure"] = failure;
-        try { Files.WriteAtomic(System.Text.Encoding.UTF8.GetBytes(o.ToJsonString()), StateUrl); }
+        try
+        {
+            Files.WriteAtomic(System.Text.Encoding.UTF8.GetBytes(o.ToJsonString()), StateUrl);
+            return true;
+        }
         catch (Exception e) when (e is AMError or IOException or UnauthorizedAccessException)
         {
-            // Not saved: the next launch does the same harmless steps again.
+            return false;
         }
     }
 
@@ -134,6 +140,9 @@ public sealed class AutoSetup
     private Outcome Refresh()
     {
         if (Setup.TemporaryCopy) return new Outcome.Nothing();  // the state stays old so a normal copy refreshes
+        // Both the new app and a restored copy must retry if setup is interrupted.
+        if (!Save(null, RefreshPending))
+            return new Outcome.Refreshed(false, "Could not save setup-state.json before refreshing agent setup.");
         List<string> failures = [];
         if (Setup.ClaudeBinary() is { } bin && Setup.PluginInstalled(bin) == true)
         {

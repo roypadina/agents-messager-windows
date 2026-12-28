@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Threading;
 using PadinaDesign;
 using PadinaKit;
 using Icon = System.Drawing.Icon;
@@ -14,6 +15,7 @@ internal sealed class StatusTray : IDisposable
     private readonly Action reviewApprovals, reviewFiles;
     private readonly PDTray tray;
     private readonly KitParts kit;
+    private readonly DispatcherTimer retryIcon = new() { Interval = TimeSpan.FromSeconds(30) };
     private Dictionary<TrayState, Icon> icons = [];
     private PDPanelWindow? panel;
 
@@ -35,6 +37,13 @@ internal sealed class StatusTray : IDisposable
         model.PropertyChanged += Changed;
         PDLook.Changed += ReloadIcons;
         Update();
+        // At sign-in Explorer may have missed the first icon before it was ready.
+        retryIcon.Tick += (_, _) =>
+        {
+            retryIcon.Stop();
+            tray.ShowAgain();
+        };
+        retryIcon.Start();
     }
 
     internal static TrayState State(Counts? counts, bool needsYou) => needsYou ? TrayState.NeedsYou :
@@ -123,6 +132,7 @@ internal sealed class StatusTray : IDisposable
 
     public void Dispose()
     {
+        retryIcon.Stop();
         ClosePanel();
         model.PropertyChanged -= Changed;
         PDLook.Changed -= ReloadIcons;
