@@ -180,8 +180,9 @@ public sealed class WakeAdapters
     public AdapterTraits? Traits(string name)
     {
         // npm installs Codex as a script, which is never run from here: such a session counts as one that nobody can ring.
-        if (OperatingSystem.IsWindows() && Builtin.TryGetValue(name, out var builtin) && Binary(name: builtin.Argv[0]) is null) return null;
-        return (Builtin.GetValueOrDefault(name) ?? User.GetValueOrDefault(name))?.Traits;
+        var builtin = Builtin.GetValueOrDefault(name);
+        if (builtin is not null && OperatingSystem.IsWindows() && Binary(name: builtin.Argv[0]) is null) builtin = null;
+        return (builtin ?? User.GetValueOrDefault(name))?.Traits;
     }
 
     internal static ImmutableList<string> SearchDirs(string path, string home)
