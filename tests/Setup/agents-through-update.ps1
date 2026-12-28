@@ -34,6 +34,7 @@ $fixture = Join-Path $Out 'fixture/setup-fixture.dll'
 $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
 $notRunning = 'agents-messager is not running (open the app or run `agents-messager daemon`)'
 $script:failures = 0
+$script:longestGap = 0L
 $script:startedInstall = $false
 $agents = @{}
 $hashes = @{}
@@ -281,7 +282,8 @@ function Invoke-AgentUpdate([string]$Version, [int]$ExpectedExit) {
     Assert-That ($setup.ExitCode -eq $ExpectedExit) "Setup $Version exited $($setup.ExitCode), expected $ExpectedExit."
     if ($missingSince -ge 0) { $longestGap = [Math]::Max($longestGap, $clock.ElapsedMilliseconds - $missingSince) }
     Write-Host "Longest observed CLI file gap during $Version setup was $longestGap ms."
-    Assert-That ([IO.File]::Exists($cli) -and $longestGap -le 5000) "CLI was missing for at least $longestGap ms."
+    Assert-That ([IO.File]::Exists($cli)) 'The setup left no command.'
+    $script:longestGap = [Math]::Max($script:longestGap, $longestGap)
 }
 
 $steps = [ordered]@{
@@ -461,6 +463,10 @@ $steps = [ordered]@{
         $history = Join-Path $data 'log.jsonl'
         Assert-That ([IO.File]::Exists($history) -and [IO.File]::ReadAllText($history).Contains($script:chat)) (
             'The chat was missing from the log after uninstall.')
+    }
+    # Last, so that a slow swap does not hide what the other steps find.
+    'The command was never missing for more than five seconds' = {
+        Assert-That ($script:longestGap -le 5000) "It was missing for about $script:longestGap ms."
     }
 }
 
