@@ -25,7 +25,32 @@ tests/App/bin/Debug/net10.0/AgentsMessager.App.Tests.exe --no-progress
 tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/AgentsMessager.Windows.Tests.exe --no-progress
 ```
 
-See the [install guide](install/README.md) to package, install or remove a build.
+## Build and test Setup
+
+Use PowerShell 7.2 or later and Git for Windows on a Windows 11 x64 PC.
+
+```powershell
+./publish.ps1 -Out ../agents-messager-program
+./external/PadinaDesignSystem/windows/Setup/build-setup.ps1 -Script ./setup.iss -Source ../agents-messager-program -Out ../agents-messager-setup
+```
+
+`publish.ps1` also runs on macOS with PowerShell, Bash and the .NET 10 SDK.
+Compile and run Setup on Windows. Use a version such as `1.0.1` with `-Version` to
+build the app, command and Claude plugin at the same version. From-source builds
+omit the update feed and reporting endpoint by default.
+
+The Windows app workflow builds Setup and tests a signed feed with a throwaway key.
+It also runs the agent update test in its own runner. You can run the same commands
+on a fresh Windows 11 test machine with an interactive desktop.
+
+```powershell
+./tests/Setup/setup-tests.ps1
+./tests/Setup/agents-through-update.ps1 -Out ../agents-messager-setup-test
+```
+
+The test uses the current Windows account's install folder, PATH, Start menu and
+Installed apps. Logs are in the output folder's `logs` directory. The Test build
+workflow creates a setup with an optional test feed, public key and feedback endpoint.
 
 ## Layout
 
@@ -35,8 +60,10 @@ See the [install guide](install/README.md) to package, install or remove a build
 - `tests/Core` covers the engine and command, `tests/App` covers app logic, and
   `tests/Windows` covers Windows integration and WPF.
 - `external/agents-messager` supplies shared files from the Mac repo, including test vectors
-  and the Claude Code plugin. `external/PadinaDesignSystem` supplies WPF controls.
-- `install` has the install and uninstall scripts.
+  and the Claude Code plugin. `external/PadinaDesignSystem` supplies WPF controls and the
+  shared kit for setup, updates, guide, reports and usage data.
+- `setup.iss` describes the Windows installation. `tests/Setup` exercises migration,
+  update, rollback and uninstall with agent commands still running.
 
 ## Workflow
 

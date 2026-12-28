@@ -23,6 +23,9 @@ and the report disclosed, with credit unless you prefer otherwise.
   file names and the Windows download mark. The app never launches a received file.
   It can decode saved PNG, JPEG and GIF files for previews. Secret checks recognize
   common key files and token shapes.
+- Setup and updates, including the per-user install folder, the signed update feed
+  and download checks, and restoring the previous app after a failed update. Identity,
+  chat history and approvals live outside the program folder and are excluded from rollback.
 - Excluded folders. Calls from sessions in those folders must be refused.
 - The relay's handling of encrypted data, mailbox IDs and tokens, including size, rate
   and retention limits. Also in scope is the [invite page](https://github.com/roypadina/agents-messager/blob/main/docs/index.html)

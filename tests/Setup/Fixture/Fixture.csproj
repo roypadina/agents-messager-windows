@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>setup-fixture</AssemblyName>
+    <IsTrimmable>false</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Core/Core.csproj" />
+    <ProjectReference Include="../../Support/Support.csproj" />
+    <Compile Include="../../../src/Core/WindowsSecrets.cs" Link="WindowsSecrets.cs" />
+  </ItemGroup>
+</Project>

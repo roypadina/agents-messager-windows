@@ -12,6 +12,11 @@ tests/App/bin/Debug/net10.0/AgentsMessager.App.Tests.exe --no-progress
 tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/AgentsMessager.Windows.Tests.exe --no-progress
 ```
 
+Installation and updates use the shared [Windows kit](external/PadinaDesignSystem/windows/KIT.md).
+Keep the installed app folder and the CLI path in it stable. The running app may close
+during an update. The MCP server, hook waiter and CLI waiter must survive and reconnect,
+including after rollback. See [Contributing](CONTRIBUTING.md#build-and-test-setup).
+
 The [Mac repo's compatibility rule](https://github.com/roypadina/agents-messager/blob/main/AGENTS.md#compatibility-permanent-rule)
 applies here too. Keep old and new versions working in both directions across peer
 messages, relays, local APIs and stored data. Make additive changes, ignore unknown

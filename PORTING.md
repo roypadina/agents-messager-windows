@@ -15,6 +15,18 @@ The Swift engine is the reference. A change to one is done when the other has it
 - `net10.0`, no Windows-only package in Core. Windows parts sit behind `OperatingSystem.IsWindows()` or in `src/App/Platform`.
 - Dependencies: the .NET library and NSec. Nothing else without asking.
 
+## Windows setup
+
+- The shared [kit](external/PadinaDesignSystem/windows/KIT.md) owns setup, updates and rollback.
+  Keep `AppFolder` and `claude-marketplace/plugin/bin/agents-messager.exe` stable for running
+  agents, the user PATH and Codex. The CLI ships as one file so a running copy can keep
+  serving after its program files move aside.
+- Rollback may restore settings and window placement. Keep the identity, session log,
+  agent approvals, file rules and agent setup state out of the rollback list. The restored
+  app uses the setup state to run the right agent setup again.
+- The Windows workflow calls the same kit commit as the submodule pin. When the pin moves,
+  check the workflow reference too.
+
 ## The actor
 
 `Engine : Actor` (`Actor.cs`). The Swift engine is an `actor`; the same guarantees must hold:

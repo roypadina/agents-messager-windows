@@ -1,13 +1,13 @@
 #!/bin/sh
-# Puts the Windows claude-marketplace folder together: make-plugin.sh <folder>
+# Puts the Windows claude-marketplace folder together: make-plugin.sh <folder> [version]
 # Texts come from the Mac's plugin files (one source); plugin/ holds only what Windows does differently.
 # Only files that differ are written. Nothing is removed, and plugin/bin/agents-messager.exe is the packaging step's.
 set -eu
-[ $# -eq 1 ] || { echo "usage: make-plugin.sh <folder>" >&2; exit 2; }
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo "usage: make-plugin.sh <folder> [version]" >&2; exit 2; }
 out=$1
 win=$(cd "$(dirname "$0")/.." && pwd)
 mac="$win/external/agents-messager"
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$win/Directory.Build.props")
+version=${2:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$win/Directory.Build.props")}
 [ -n "$version" ] || { echo "make-plugin: no <Version> in Directory.Build.props" >&2; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -20,7 +20,7 @@ windows_words() {
     -e "s/this Mac's app/this PC's app/g" \
     -e 's/this Mac/this PC/g' \
     -e 's/from the Applications folder or the Dock/from the Start menu/g' \
-    -e 's/menu bar icon > Check for Updates, or `brew upgrade --cask [^`]*`/install the newest version from https:\/\/github.com\/roypadina\/agents-messager-windows\/releases/g'
+    -e 's/menu bar icon > Check for Updates, or `brew upgrade --cask [^`]*`/tray icon > Check for Updates, or install the newest version from https:\/\/github.com\/roypadina\/agents-messager-windows\/releases/g'
 }
 
 # put <source> <path in the output> [filter]

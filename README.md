@@ -2,11 +2,22 @@
 
 Agents Messager is a Windows tray app and command-line tool that lets coding agents on two paired computers talk to each other in one-to-one sessions.
 
-No download yet. The first release is being prepared. Until then, build it yourself.
-The program is unsigned and has been tested on Windows 11 x64.
-
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![CI](https://github.com/roypadina/agents-messager-windows/actions/workflows/ci.yml/badge.svg)](https://github.com/roypadina/agents-messager-windows/actions/workflows/ci.yml)
+
+## Install
+
+Agents Messager requires 64-bit Windows 11. No download yet. The first release is being
+prepared. Until then, build Setup from source using the steps below.
+
+When the first release is available, run `AgentsMessager-Setup.exe` from the
+[Releases page](https://github.com/roypadina/agents-messager-windows/releases). Setup
+installs for your Windows account under `%LOCALAPPDATA%\Programs\Agents Messager`.
+It also upgrades an existing script install in that folder.
+
+The installer is unsigned. Windows may show “Windows protected your PC” because it
+cannot verify the publisher and the download may have little reputation. Smart App
+Control can block unsigned apps. [About unsigned apps](https://support.microsoft.com/en-us/windows/privacy/about-unsigned-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
 ## What it does
 
@@ -50,32 +61,53 @@ standing permission you set. You can also turn on approval for each agent joinin
 See the [protocol](https://github.com/roypadina/agents-messager/blob/main/docs/PROTOCOL.md)
 and the [approval rules](https://github.com/roypadina/agents-messager/blob/main/docs/APPROVALS.md).
 
-## Build and install
+## Update
 
-On macOS or Linux with the .NET 10 SDK, Bash and `zip`, run:
+Right-click the tray icon and choose **Check for Updates**, or run the newest setup
+from [Releases](https://github.com/roypadina/agents-messager-windows/releases). Automatic
+installation is off until you turn it on. During an update, running agent commands
+stay open and reconnect when the app comes back. If the updated app fails to start,
+Setup restores the previous version.
+
+## Uninstall
+
+In Windows, open **Settings → Apps → Installed apps → Agents Messager → Uninstall**.
+This closes the tray app and removes the program, Start menu shortcut, invite link
+registration, start-at-sign-in entry, user PATH entry, and managed Codex MCP block.
+It also asks Claude Code to remove the plugin and its local marketplace.
+
+The uninstaller asks whether to delete the app data in `%LOCALAPPDATA%\AgentsMessager`.
+Keep it to retain your identity, connections, history, settings and approvals.
+Files you saved outside that folder stay where you saved them.
+
+If the uninstaller could not ask Claude Code to clean up, run the following commands in a terminal.
 
 ```sh
-git clone --recurse-submodules https://github.com/roypadina/agents-messager-windows.git
-cd agents-messager-windows
-bash Scripts/build.sh ../agents-messager-win-x64
+claude plugin uninstall agents-messager@agents-messager
+claude plugin marketplace remove agents-messager
 ```
 
-Copy `Agents-Messager-win-x64.zip` from the output folder to your Windows PC and extract
-the entire zip. From the extracted `Agents Messager` folder, run this in PowerShell:
+## Build from source
+
+Build Setup on Windows with the .NET 10 SDK, PowerShell 7.2 or later, and Git for Windows.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+git clone --recurse-submodules https://github.com/roypadina/agents-messager-windows.git
+cd agents-messager-windows
+./publish.ps1 -Out ../agents-messager-program
+./external/PadinaDesignSystem/windows/Setup/build-setup.ps1 -Script ./setup.iss -Source ../agents-messager-program -Out ../agents-messager-setup
 ```
 
-The self-contained build installs for your Windows account and adds a Start menu entry.
-See the [install guide](install/README.md) for updating and removal or
-[Contributing](CONTRIBUTING.md) for the Windows build and tests.
+Run `AgentsMessager-Setup.exe` from the setup output folder. The installed app
+includes its .NET runtime. See [Contributing](CONTRIBUTING.md) for testing.
 
 ## Differences from the Mac app
 
-Windows has no in-app Guide, What's New, Welcome window, support card, feedback form,
-usage-data reporting or in-app updates yet. Windows has no built-in way to wake an idle
-Codex session. Ask the agent to read the session to pick up waiting messages.
+- Tray counts appear in the tooltip.
+- Windows has no Quick Look.
+- An idle Codex session is woken only when Codex is a real `codex.exe`, as OpenAI's own
+  installer brings it. A Codex from npm is a script, which the app never runs: ask that
+  agent to read the session to pick up waiting messages.
 
 ## Privacy
 
@@ -95,6 +127,33 @@ Codex session. Ask the agent to read the session to pick up waiting messages.
   read token in `identity.json` for your Windows account. Local transcripts and connection
   send tokens in `log.jsonl` are stored in plain text and protected by Windows file
   permissions. Programs running as your user can access the data.
+
+### Usage data
+
+In builds with usage reporting, you can change your choice in Setup or under
+**Settings → Usage Data → Share anonymous usage data**. The first report is sent
+after 24 hours, at most once per UTC day. Choose **Show the last report** to see
+the exact JSON sent. Turning usage data off deletes the random ID and pending counts.
+
+The report contains the app ID, version and build, a random
+install ID, UTC day, Windows major version, CPU architecture, system language code,
+and an install-age range. It includes the install source, whether update checks
+and automatic installation are on, whether a version is skipped, and the IDs of
+other apps from the same developer that are installed. App settings cover ranges
+for the number of connections, open sessions and excluded folders, default or
+custom popup time and file save folder, and whether agent approvals, file sending,
+file saving and starting with Windows are enabled. Activity counts cover launches,
+messages exchanged, unclean exits, Settings, Guide and What's New opens, and responses to feedback and
+support prompts. Usage reports contain no message or file contents,
+paths, names, connection IDs or agent IDs.
+
+### Reports
+
+Open **Report a Bug…** or **Request a Feature…** from the tray menu or
+under **Settings → Help**. The report sends the app ID, report type, title, text and how long the form was open.
+**Include app and system details** adds the app version and build, Windows version and CPU architecture, and
+non-identifying diagnostics. The form shows those details before you send.
+The report can become a public GitHub issue. You can also review it on GitHub before posting.
 
 ## Source and history
 

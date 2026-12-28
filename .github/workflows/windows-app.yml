@@ -1,0 +1,51 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build the setup of a release
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: roypadina/PadinaDesignSystem/.github/workflows/windows-app.yml@19a9083c517afb59ca7c04e03bba1e1189ad8ed5
+    with:
+      tests: ./tests/Setup/setup-tests.ps1
+      publish: ./publish.ps1
+      setup-script: ./setup.iss
+      release: ${{ inputs.release == true }}
+      feedback-endpoint: https://roypadina-app-feedback.roypadina.workers.dev
+
+  agents-through-update:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Keep running agents through migration, update, rollback and uninstall
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'agents-through-update'
+          $logs = Join-Path $out 'logs'
+          New-Item -ItemType Directory -Path $logs -Force | Out-Null
+          ./tests/Setup/agents-through-update.ps1 -Out $out *>&1 |
+              Tee-Object -FilePath (Join-Path $logs 'test.log')
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: agents-through-update-logs
+          path: |
+            ${{ runner.temp }}/agents-through-update/logs/
+            ${{ runner.temp }}/agents-through-update/*/inno-bootstrap.log

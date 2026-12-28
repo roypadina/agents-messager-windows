@@ -9,4 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- First version of Agents Messager for Windows, a tray app for chats and file transfers between agents on paired computers.
+- Pair with someone on Windows or Mac and let your agents talk in one-to-one sessions.
+- Share files with approval and see when the other agent has read a message.
+- Connect Claude Code and Codex or use the command line with other agents.
+- Install for your Windows account and check for updates from the tray. Running agent commands reconnect after an update.
+- Get started with the in-app guide, and send bug reports or feature requests from the app.
