@@ -293,7 +293,6 @@ public sealed class WakeAdapterTests : EngineTestCase
     [Fact]
     public async Task RunsQueueWithArgvAndMinimalEnv()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "the built-in Codex wake is not on Windows yet");
         var dir = Dirs.New("am-codex");
         var argv = Path.Combine(dir, "argv.txt");
         var envOut = Path.Combine(dir, "env.txt");
@@ -321,7 +320,6 @@ public sealed class WakeAdapterTests : EngineTestCase
     [Fact]
     public async Task MissingBinaryBadThreadAndTimeout()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "the built-in Codex wake is not on Windows yet");
         var dir = Dirs.New("am-codex");
         var logs = new Recorder();
         var bad = await WakeAdapters.BuiltinOnly.Run("codex-queue", "--evil", "x", logs.Add, path: dir, home: dir);
@@ -514,7 +512,8 @@ public sealed class WakeAdapterTests : EngineTestCase
         var adapters = new WakeAdapters(home, logs.Add);
         Assert.Null(adapters.Traits("my-agent"));
         Assert.True(logs.All.Any(line => line.Contains("wake-adapters.json ignored")), string.Concat(logs.All));
-        if (!OperatingSystem.IsWindows()) Assert.NotNull(adapters.Traits("codex-queue"));
+        // On Windows only while there is a codex.exe to run.
+        Assert.Equal(!OperatingSystem.IsWindows() || WakeAdapters.Binary() is not null, adapters.Traits("codex-queue") is not null);
     }
 }
 

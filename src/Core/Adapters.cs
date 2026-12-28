@@ -22,7 +22,7 @@ public sealed class WakeAdapters
         public Func<string, bool> Valid { get; init; } = ValidTarget;
     }
 
-    // Tests on Windows use these as well, to drive an engine that wakes agents.
+    // Windows has no Ghostex. Its tests use all of these, to drive an engine that wakes agents.
     internal static ImmutableDictionary<string, Command> MacBuiltin { get; } = ImmutableDictionary<string, Command>.Empty
         // Codex queues behind the current turn when the thread is busy.
         .Add("codex-queue", new Command(["codex", "queue", "--thread", "{target}", "--message", "{message}"],
@@ -33,7 +33,7 @@ public sealed class WakeAdapters
             new AdapterTraits(false, true), "ghostex send") { Valid = ValidRef });
 
     internal static ImmutableDictionary<string, Command> Builtin { get; } =
-        OperatingSystem.IsWindows() ? ImmutableDictionary<string, Command>.Empty : MacBuiltin;
+        OperatingSystem.IsWindows() ? MacBuiltin.Remove("ghostex-send") : MacBuiltin;
 
     public static WakeAdapters BuiltinOnly { get; } = new(ImmutableDictionary<string, Command>.Empty);
 
@@ -177,7 +177,12 @@ public sealed class WakeAdapters
 
     public static AdapterTraits? BuiltinTraits(string name) => Builtin.GetValueOrDefault(name)?.Traits;
 
-    public AdapterTraits? Traits(string name) => (Builtin.GetValueOrDefault(name) ?? User.GetValueOrDefault(name))?.Traits;
+    public AdapterTraits? Traits(string name)
+    {
+        // npm installs Codex as a script, which is never run from here: such a session counts as one that nobody can ring.
+        if (OperatingSystem.IsWindows() && Builtin.TryGetValue(name, out var builtin) && Binary(name: builtin.Argv[0]) is null) return null;
+        return (Builtin.GetValueOrDefault(name) ?? User.GetValueOrDefault(name))?.Traits;
+    }
 
     internal static ImmutableList<string> SearchDirs(string path, string home)
     {
@@ -224,9 +229,10 @@ public sealed class WakeAdapters
 
     public static (bool Ok, string Text) Doctor()
     {
-        if (OperatingSystem.IsWindows()) return (false, "wake adapter codex-queue: not on Windows yet (Codex reads new messages itself)");
         if (Binary() is { } bin) return (true, $"wake adapter codex-queue: codex binary {bin}");
-        return (false, "wake adapter codex-queue: codex binary not found on PATH (Codex sessions cannot be woken)");
+        return (false, OperatingSystem.IsWindows()
+            ? "wake adapter codex-queue: codex.exe not found on PATH (Codex sessions cannot be woken; a codex installed with npm is a script, OpenAI's own installer brings codex.exe)"
+            : "wake adapter codex-queue: codex binary not found on PATH (Codex sessions cannot be woken)");
     }
 
     public Engine.WakeRunner Runner(Action<string> log)
