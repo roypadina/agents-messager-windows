@@ -13,4 +13,16 @@
     <InternalsVisibleTo Include="AgentsMessager.App.Tests" />
     <InternalsVisibleTo Include="AgentsMessager.Windows.Tests" />
   </ItemGroup>
+  <!-- The version has one place, Directory.Build.props; a release build may pass another one. -->
+  <Target Name="AppInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <AppInfoFile>$(IntermediateOutputPath)AppInfo.g.cs</AppInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(AppInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace AgentsMessager%3B;public static class AppInfo { public const string Version = &quot;$(Version)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(AppInfoFile)" />
+      <FileWrites Include="$(AppInfoFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

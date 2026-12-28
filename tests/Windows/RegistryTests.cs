@@ -1,6 +1,6 @@
 using AgentsMessager.App;
 using Microsoft.Win32;
-using WindowsKit;
+using PadinaKit;
 
 namespace AgentsMessager.Tests;
 

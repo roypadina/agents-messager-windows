@@ -5,7 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using AgentsMessager.App;
 using PadinaDesign;
-using WindowsKit;
+using PadinaKit;
 using static PadinaDesign.PD;
 
 namespace AgentsMessager.Tests;

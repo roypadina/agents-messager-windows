@@ -11,12 +11,16 @@
     <RootNamespace>AgentsMessager.App</RootNamespace>
     <IsTrimmable>false</IsTrimmable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The shared kit writes its JSON by reflection. Only the CLI is trimmed. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../AppModel/AppModel.csproj" />
     <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaDesign/PadinaDesign.csproj" />
-    <Compile Include="../../kit/**/*.cs" LinkBase="Kit" />
+    <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaKit/PadinaKit.csproj" />
     <InternalsVisibleTo Include="AgentsMessager.Windows.Tests" />
   </ItemGroup>
+  <!-- Update feed, its key and the relay for reports: given by a release build, empty in a build from source. -->
+  <Import Project="../../external/PadinaDesignSystem/windows/PadinaKit.targets" />
 </Project>

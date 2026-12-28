@@ -441,6 +441,13 @@ public partial class VectorTests
         Add("receipt", Full(PayloadKind.Receipt) with { Chat = plan, Ids = [B("m 1", 16), B("m 2", 16)] },
             Versions(new() { ["kind"] = "receipt", ["chat"] = ChatJson(plan, "Plan"), ["ids"] = new JsonArray((JsonNode)B("m 1", 16), (JsonNode)B("m 2", 16)) }));
         Add("rename", Full(PayloadKind.Rename) with { Chat = plan, Text = hard }, Versions(new() { ["kind"] = "rename", ["chat"] = ChatJson(plan, "Plan"), ["text"] = hard }));
+        FileRef Ref(string label, string name, long size) => new() { Id = B(label, 16), Name = name, Size = size, Sha = B(label + " sha", 32), Key = B(label + " key", 32) };
+        static JsonObject RefJson(FileRef f) => new() { ["id"] = f.Id, ["name"] = f.Name, ["size"] = f.Size, ["sha"] = f.Sha, ["key"] = f.Key };
+        FileRef table = Ref("file 1", "march.csv", 48_000), picture = Ref("file 2", hebrew + " " + family + ".png", FileSeal.MaxMB * 1_000_000L);
+        Add("msg with files", Full(PayloadKind.Msg) with { Chat = plan, Agent = "claude", Text = "", Fc = FileSeal.MaxMB, Files = [table, picture] },
+            Versions(new() { ["kind"] = "msg", ["chat"] = ChatJson(plan, "Plan"), ["agent"] = "claude", ["text"] = "", ["fc"] = FileSeal.MaxMB, ["files"] = new JsonArray(RefJson(table), RefJson(picture)) }));
+        foreach (var state in new[] { "saved", "refused" })
+            Add("file, " + state, Full(PayloadKind.File) with { Chat = plan, File = table.Id, State = state }, Versions(new() { ["kind"] = "file", ["chat"] = ChatJson(plan, "Plan"), ["file"] = table.Id, ["state"] = state }));
         Assert.Equal(Enum.GetValues<PayloadKind>().Length, payloads.Select(p => Str(p!["expect"]!, "kind")).Distinct().Count());
 
         var invites = new JsonArray();
