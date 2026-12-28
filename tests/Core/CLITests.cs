@@ -63,8 +63,18 @@ public abstract class CLITestCase : EngineTestCase
         return new CLIRun(code, string.Join('\n', output.All), string.Join('\n', errors.All));
     }
 
-    internal static string RepoPath(params string[] parts) =>
-        Path.GetFullPath(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", .. parts]));
+    private static readonly string RepoRoot = FindRepoRoot();
+
+    private static string FindRepoRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "AgentsMessager.slnx"))) return d.FullName;
+        throw new InvalidOperationException("no AgentsMessager.slnx above " + AppContext.BaseDirectory);
+    }
+
+    internal static string RepoPath(params string[] parts) => Path.Combine([RepoRoot, .. parts]);
+
+    internal static string MacPath(params string[] parts) => RepoPath(["external", "agents-messager", .. parts]);
 }
 
 public sealed class CLITests : CLITestCase
@@ -335,7 +345,7 @@ public sealed class CLITests : CLITestCase
             "stable ancestor", "Plumbing" })
             Assert.Contains(text, md.Out);
         // The Windows reference has its own file: login shells and launchd do not exist here.
-        var disk = File.ReadAllText(RepoPath("windows", "docs", "CLI.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var disk = File.ReadAllText(RepoPath("docs", "CLI.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
         Assert.Equal(disk, md.Out + "\n");
     }
 

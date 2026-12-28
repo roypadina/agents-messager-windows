@@ -8,22 +8,12 @@ using System.Text.Json.Nodes;
 namespace AgentsMessager.Tests;
 
 /// <summary>
-/// The shared test vectors in `vectors/` (see `vectors/README.md`): the Swift engine wrote them, this engine must compute the same.
+/// The shared test vectors in the Mac repo (see `external/agents-messager/vectors/README.md`): the Swift engine wrote them, this engine must compute the same.
 /// A failure names the entry. Never change a vector file by hand: `Tests/AgentsMessagerCoreTests/VectorTests.swift` writes them.
 /// </summary>
 public partial class VectorTests
 {
     // MARK: Reading
-
-    /// <summary>Only for writing: the vectors are read from the copies next to the tests, so the tests also run on a PC without the repo.</summary>
-    static string Root => FindRoot();
-
-    static string FindRoot()
-    {
-        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
-            if (File.Exists(Path.Combine(d.FullName, "AGENTS.md"))) return d.FullName;
-        throw new InvalidOperationException("no AGENTS.md above " + AppContext.BaseDirectory);
-    }
 
     static JsonArray Group(string file, string group) =>
         JsonNode.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", file)))![group] as JsonArray
@@ -369,13 +359,14 @@ public partial class VectorTests
     // MARK: Writing for the Swift tests
 
     /// <summary>
-    /// Writes `vectors/csharp/wire.json` when AM_WRITE_VECTORS=1: payloads of every kind built and sealed here, invites and codes.
+    /// AM_WRITE_VECTORS=1 writes `external/agents-messager/vectors/csharp/wire.json`: payloads, invites and codes.
+    /// Commit the file in the Mac repo, then update the submodule pin here.
     /// `testReadsWhatCSharpWrote` in the Swift tests opens and checks them. `expect` is typed in by hand next to each payload.
     /// </summary>
     [Fact]
     public void WritesWhatSwiftReads()
     {
-        if (Environment.GetEnvironmentVariable("AM_WRITE_VECTORS") != "1") Assert.Skip("AM_WRITE_VECTORS=1 writes vectors/csharp/wire.json");
+        if (Environment.GetEnvironmentVariable("AM_WRITE_VECTORS") != "1") Assert.Skip("AM_WRITE_VECTORS=1 writes external/agents-messager/vectors/csharp/wire.json");
         const string boxA = "AliceAliceAlice_", boxB = "BobBobBobBobBob-";
         var (a, b) = (People.Value["a"], People.Value["b"]);
         string keyA = Enc.B64u(a.Public), keyB = Enc.B64u(b.Public);
@@ -478,7 +469,7 @@ public partial class VectorTests
 
         JsonNode Person(string name, (byte[] Private, byte[] Public) keys, string box) => new JsonObject { ["name"] = name, ["private"] = HexOf(keys.Private), ["public"] = HexOf(keys.Public), ["box"] = box };
         var file = new JsonObject { ["people"] = new JsonArray(Person("a", a, boxA), Person("b", b, boxB)), ["payloads"] = payloads, ["invites"] = invites, ["sas"] = codes };
-        var dir = Path.Combine(Root, "vectors", "csharp");
+        var dir = CLITestCase.MacPath("vectors", "csharp");
         Directory.CreateDirectory(dir);
         using var f = File.Create(Path.Combine(dir, "wire.json"));
         using (var w = new Utf8JsonWriter(f, new JsonWriterOptions { Indented = true, NewLine = "\n" })) file.WriteTo(w);

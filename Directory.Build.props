@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- One version for both apps: Sources/AgentsMessagerCore/Encoding.swift `agentsMessagerVersion`. -->
+    <!-- The first two numbers: what the Mac app of that version can do. The last one is free here. -->
     <Version>0.6.0</Version>
     <Company>Roy Padina</Company>
     <Product>Agents Messager</Product>

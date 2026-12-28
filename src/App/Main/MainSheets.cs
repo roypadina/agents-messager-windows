@@ -195,7 +195,7 @@ internal static class AboutWindow
             PDLook.AppIcon is null ? null : new Image { Source = PDLook.AppIcon, Width = 96, Height = 96 },
             Text(MainWindow.AppTitle, PDFont.Sentence).Heading(1),
             Hint("Version " + AppInfo.Version),
-            new PDButton("GitHub", () => Open("https://github.com/roypadina/agents-messager"), "The source, releases and issues"),
+            new PDButton("GitHub", () => Open("https://github.com/roypadina/agents-messager-windows"), "The source, releases and issues"),
             new PDButton("Report a Bug…", () => Open(MainWindow.IssuesPage), "Tell the author what went wrong"),
             Hint("MIT")).Margin(24, 18, 24, 24), 404)
         {

@@ -15,7 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../AppModel/AppModel.csproj" />
-    <ProjectReference Include="../../../external/PadinaDesignSystem/windows/PadinaDesign/PadinaDesign.csproj" />
+    <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaDesign/PadinaDesign.csproj" />
     <Compile Include="../../kit/**/*.cs" LinkBase="Kit" />
     <InternalsVisibleTo Include="AgentsMessager.Windows.Tests" />
   </ItemGroup>

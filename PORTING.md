@@ -1,9 +1,9 @@
 # The C# engine: rules
 
-The Windows app has its own engine in C# (`windows/src/Core`), next to the Swift engine of the Mac app
-(`Sources/AgentsMessagerCore`). Both must behave the same: same wire, same stored files, same CLI, same MCP tools, same words.
+The Windows app has its own engine in C# (`src/Core`). The Swift engine lives in the Mac repo
+(`external/agents-messager/Sources/AgentsMessagerCore`). Both must behave the same: same wire, same stored files, same CLI, same MCP tools, same words.
 The Swift engine is the reference. A change to one is done when the other has it, the vectors pass in both and
-`Scripts/e2e-headless.sh` passes in all four pairs (Swift-Swift, Swift-C#, C#-Swift, C#-C#).
+`external/agents-messager/Scripts/e2e-headless.sh` passes in all four pairs (Swift-Swift, Swift-C#, C#-Swift, C#-C#).
 
 ## Shape
 
@@ -12,7 +12,7 @@ The Swift engine is the reference. A change to one is done when the other has it
 - Port behaviour, not syntax. Keep the comments that say why. Do not add features, options or abstractions.
 - Texts (errors, doorbells, tool results, help) are copied character for character. Only words about the machine change on
   Windows ("this Mac" -> "this PC"), through `Words`, never by hand in the middle of a file.
-- `net10.0`, no Windows-only package in Core. Windows parts sit behind `OperatingSystem.IsWindows()` or in `windows/src/Platform`.
+- `net10.0`, no Windows-only package in Core. Windows parts sit behind `OperatingSystem.IsWindows()` or in `src/App/Platform`.
 - Dependencies: the .NET library and NSec. Nothing else without asking.
 
 ## The actor
@@ -64,9 +64,9 @@ The Swift engine is the reference. A change to one is done when the other has it
 
 ## Tests
 
-- xunit v3, `windows/tests/Core`, one file per Swift test file, same test names. A ported test keeps every assertion of the original.
+- xunit v3, `tests/Core`, one file per Swift test file, same test names. A ported test keeps every assertion of the original.
   A Swift test that cannot apply is listed at the top of the file with the reason. Do not weaken a test to make it pass: say so.
-- `windows/tests/Core/bin/Debug/net10.0/AgentsMessager.Core.Tests --filter-class '*WireTests'` runs one class.
+- `tests/Core/bin/Debug/net10.0/AgentsMessager.Core.Tests --filter-class '*WireTests'` runs one class.
 - Test folders come from `TestDirs.New()` (temp folder, removed after). Never the real home, `~/.claude` or `~/.codex`: code that
   sets agents up gets a fake home folder. `Home` refuses the Mac app's folder.
 - No test talks to the live relay.

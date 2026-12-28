@@ -1,0 +1,38 @@
+name: Bug report
+description: Something isn't working in Agents Messager for Windows
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead? Leave out invite links, message text, names and anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Invite someone, or accept an invite
+        2. Join an agent to a session
+        3. ...
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 x64"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Agents Messager for Windows version and install method
+      placeholder: "0.6.0, built from source"
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Which agent is involved? (optional)
+      description: Claude Code, Codex or another agent, and whether it was woken by a new message.

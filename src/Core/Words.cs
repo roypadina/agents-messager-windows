@@ -12,5 +12,5 @@ internal static class Words
     /// <summary>Swift says "Touch ID or your Mac password".</summary>
     public const string Confirmation = "Windows Hello or your Windows password";
     /// <summary>Swift says "menu bar icon > Check for Updates, or brew upgrade ...".</summary>
-    public const string HowToUpdate = "install the newest version from https://github.com/roypadina/agents-messager/releases";
+    public const string HowToUpdate = "install the newest version from https://github.com/roypadina/agents-messager-windows/releases";
 }

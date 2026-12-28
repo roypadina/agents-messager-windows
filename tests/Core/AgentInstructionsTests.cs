@@ -13,7 +13,7 @@ public sealed class AgentInstructionsTests : CLITestCase
         ("generic", ["agent-instructions", "generic.md"])
     ];
 
-    private static string FileText(string[] path) => ReadText(RepoPath(path));
+    private static string MacFileText(string[] path) => ReadText(MacPath(path));
     private static string ReadText(string path) => File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
     private static string Instructions(string agent) => AgentInstructions.Text(agent)!;
 
@@ -73,7 +73,7 @@ public sealed class AgentInstructionsTests : CLITestCase
     public void EmbeddedTextsAreTheCommittedFiles()
     {
         foreach (var (agent, path) in Files)
-            Assert.Equal(WindowsText(FileText(path)), Instructions(agent) + "\n");
+            Assert.Equal(WindowsText(MacFileText(path)), Instructions(agent) + "\n");
     }
 
     // The generator renders these platform phrases into the embedded Windows texts.
@@ -102,8 +102,11 @@ public sealed class AgentInstructionsTests : CLITestCase
         };
         start.Environment["HOME"] = outDir;
         start.Environment.Remove("BASH_ENV");
-        start.ArgumentList.Add(RepoPath("Scripts", "gen-agent-instructions.sh").Replace(Path.DirectorySeparatorChar, '/'));
-        start.ArgumentList.Add(outDir.Replace(Path.DirectorySeparatorChar, '/'));
+        start.ArgumentList.Add(MacPath("Scripts", "gen-agent-instructions.sh").Replace(Path.DirectorySeparatorChar, '/'));
+        var bashOut = outDir.Replace(Path.DirectorySeparatorChar, '/');
+        start.ArgumentList.Add(bashOut);
+        // The pinned generator already writes to this directory. Newer pins take it explicitly.
+        start.ArgumentList.Add(bashOut + "/windows");
         using var process = Process.Start(start)!;
         var token = TestContext.Current.CancellationToken;
         var message = process.StandardError.ReadToEndAsync(token);
@@ -111,16 +114,14 @@ public sealed class AgentInstructionsTests : CLITestCase
         await process.WaitForExitAsync(token);
         Assert.True(process.ExitCode == 0, await message);
         await drain;
-        string[][] embedded =
-        [
-            ["Sources", "AgentsMessagerCore", "AgentInstructions.swift"],
-            ["windows", "src", "Core", "AgentInstructions.cs"]
-        ];
-        foreach (var path in Files.Select(entry => entry.Path).Concat(embedded))
+        string[] swiftPath = ["Sources", "AgentsMessagerCore", "AgentInstructions.swift"];
+        foreach (var path in Files.Select(entry => entry.Path).Append(swiftPath))
         {
             var made = ReadText(Path.Combine([outDir, .. path]));
-            Assert.Equal(FileText(path), made);
+            Assert.Equal(MacFileText(path), made);
         }
+        string[] csharpPath = ["src", "Core", "AgentInstructions.cs"];
+        Assert.Equal(ReadText(RepoPath(csharpPath)), ReadText(Path.Combine([outDir, "windows", .. csharpPath])));
     }
 
     private static string BashPath(string temp)
@@ -261,7 +262,7 @@ public sealed class AgentInstructionsTests : CLITestCase
         foreach (var op in Ops.Table.Where(op => !op.HumanGate))
             Assert.Contains(op.Id, reached);
         Assert.Contains("wait", reached);
-        var core = FileText(["agent-instructions", "core.md"]);
+        var core = MacFileText(["agent-instructions", "core.md"]);
         Assert.Contains("`pair confirm`", core);
         Assert.Contains(WindowsText(string.Join('\n', core.Split('\n').Skip(2))), Instructions("generic"));
     }

@@ -146,7 +146,7 @@ public sealed class ApprovalRulesTests : EngineTestCase
     [Fact] public async Task EveryOpIsInTheTableAndDoesWhatItSays()
     {
         var rows = new Dictionary<string, string>();
-        foreach (var l in File.ReadLines(CLITestCase.RepoPath("docs", "APPROVALS.md")).Where(l => l.StartsWith("| `", StringComparison.Ordinal)))
+        foreach (var l in File.ReadLines(CLITestCase.MacPath("docs", "APPROVALS.md")).Where(l => l.StartsWith("| `", StringComparison.Ordinal)))
         {
             var cells = l.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             Assert.True(cells is { Length: 3 } && cells[2].Length > 10, l);

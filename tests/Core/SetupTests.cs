@@ -477,19 +477,10 @@ public sealed class SetupTests : IDisposable
 
     // MARK: the plugin's Windows files
 
-    private static string RepoRoot()
-    {
-        var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d is not null && !File.Exists(Path.Combine(d.FullName, "windows", "plugin", ".mcp.json"))) d = d.Parent;
-        Assert.NotNull(d);
-        return d.FullName;
-    }
-
     [Fact]
     public void WindowsHooksAreTheMacHooksInExecForm()
     {
-        var repo = RepoRoot();
-        var mac = JsonNode.Parse(File.ReadAllText(Path.Combine(repo, "plugin", "hooks", "hooks.json")))!;
+        var mac = JsonNode.Parse(File.ReadAllText(CLITestCase.MacPath("plugin", "hooks", "hooks.json")))!;
         foreach (var (_, groups) in mac["hooks"]!.AsObject())
             foreach (var group in groups!.AsArray())
                 foreach (var hook in group!["hooks"]!.AsArray())
@@ -499,7 +490,7 @@ public sealed class SetupTests : IDisposable
                     o["command"] = "${CLAUDE_PLUGIN_ROOT}/bin/agents-messager.exe";
                     o["args"] = new JsonArray([.. words.Select(w => (JsonNode)JsonValue.Create(w))]);
                 }
-        var win = JsonNode.Parse(File.ReadAllText(Path.Combine(repo, "windows", "plugin", "hooks", "hooks.json")));
-        Assert.True(JsonNode.DeepEquals(mac, win), "windows/plugin/hooks/hooks.json no longer matches plugin/hooks/hooks.json");
+        var win = JsonNode.Parse(File.ReadAllText(CLITestCase.RepoPath("plugin", "hooks", "hooks.json")));
+        Assert.True(JsonNode.DeepEquals(mac, win), "plugin/hooks/hooks.json no longer matches external/agents-messager/plugin/hooks/hooks.json");
     }
 }

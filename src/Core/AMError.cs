@@ -2,7 +2,7 @@ namespace AgentsMessager;
 
 public static class AppInfo
 {
-    /// <summary>Same number as `agentsMessagerVersion` in the Swift engine: one version for both apps.</summary>
+    /// <summary>The major and minor version track the corresponding Mac app. The Windows patch version is independent.</summary>
     public const string Version = "0.6.0";
 }
 

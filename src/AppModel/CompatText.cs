@@ -6,7 +6,7 @@ namespace AgentsMessager.App;
 /// </summary>
 public static class CompatText
 {
-    public const string ReleasesPage = "https://github.com/roypadina/agents-messager/releases";
+    public const string ReleasesPage = "https://github.com/roypadina/agents-messager-windows/releases";
 
     public const string Title = "Update Agents Messager to keep chatting";
     /// <summary>The Mac offers its updater and Homebrew here.</summary>

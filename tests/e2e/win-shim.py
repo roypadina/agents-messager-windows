@@ -1,4 +1,4 @@
-"""Stands in for the binary of one home in Scripts/e2e-headless.sh and runs each command on a Windows PC over ssh.
+"""Stands in for the binary of one home in the Mac repo's Scripts/e2e-headless.sh and runs each command on a Windows PC over ssh.
 
     win-shim.py CONFIG.json <arguments of the binary>
 

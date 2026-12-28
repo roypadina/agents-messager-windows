@@ -26,7 +26,7 @@ Your connections, messages and keys stay in `%LOCALAPPDATA%\AgentsMessager`. To 
 
 ## Build and test
 
-On macOS or Linux, run `windows/Scripts/build.sh [out]` from the repository with the .NET 10 SDK and `zip`. The default output is `dist/windows`. The output holds the install folder, `Agents-Messager-win-x64.zip` and a `SHA256SUMS` manifest for the zip. For a Debug package with the test verbs, use `windows/Scripts/build.sh --test [out]`. Its default output is `dist/windows-test`.
+On macOS or Linux, run `Scripts/build.sh [out]` from the repository with the .NET 10 SDK and `zip`. The default output is `dist`. The output holds the install folder, `Agents-Messager-win-x64.zip` and a `SHA256SUMS` manifest for the zip. For a Debug package with the test verbs, use `Scripts/build.sh --test [out]`. Its default output is `dist/test`.
 
 Both executables are self-contained for Windows x64. The WPF app publishes to a folder with trimming and ReadyToRun disabled. The trimmed CLI ships as one executable in `claude-marketplace\plugin\bin`. It uses the full globalization tables for Unicode normalization. ReadyToRun adds about 4 MB to the CLI and is on, because every hook starts that program anew.
 

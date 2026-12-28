@@ -1,7 +1,7 @@
 #!/bin/bash
-# Scripts/e2e-headless.sh with real Windows processes on a PC that is reached over ssh.
+# The Mac repo's Scripts/e2e-headless.sh with real Windows processes on a PC that is reached over ssh.
 #
-#   windows/tests/e2e/run.sh HOST FOLDER OUT PAIRING... [-- MAC-BINARY]
+#   tests/e2e/run.sh HOST FOLDER OUT PAIRING... [-- MAC-BINARY]
 #
 #   HOST        ssh name of the PC; key login, cmd as the shell, .NET 10 runtime and node >= 18 on it
 #   FOLDER      a new folder on the PC, for example C:\Users\me\am-e2e-1200; it is made here and removed at the end
@@ -21,7 +21,8 @@ while [ $# -gt 0 ]; do
 done
 case $DIR in *[!A-Za-z0-9:\\._-]*) die "FOLDER: letters, digits, \\ . _ - only" ;; [A-Za-z]:\\?*) ;; *) die "FOLDER must be a full Windows path" ;; esac
 case $PAIRINGS in *m*) [ -x "$MAC" ] || die "no Mac binary: $MAC" ;; esac
-HERE=$(cd "$(dirname "$0")" && pwd -P); REPO=$(cd "$HERE/../../.." && pwd)  # -P: below a link such as /tmp, dotnet leaves packages out
+HERE=$(cd "$(dirname "$0")" && pwd -P); REPO=$(cd "$HERE/../.." && pwd)  # -P: below a link such as /tmp, dotnet leaves packages out
+MAC_REPO="$REPO/external/agents-messager"
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd) || exit 2
 W=$(mktemp -d /tmp/amwin.XXXXXX) || exit 2
 PIDS="" MADE=0
@@ -42,7 +43,7 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT TERM
 
-dotnet publish "$REPO/windows/src/Cli" -c Debug -r win-x64 --self-contained false -o "$W/up/bin" --nologo -v q || die "publish failed"
+dotnet publish "$REPO/src/Cli" -c Debug -r win-x64 --self-contained false -o "$W/up/bin" --nologo -v q || die "publish failed"
 cp "$HERE/remote.js" "$W/up/"
 ssh "$HOST" "mkdir $DIR" || die "cannot make $DIR (it must not exist)"
 MADE=1
@@ -51,7 +52,7 @@ COPYFILE_DISABLE=1 tar -C "$W/up" -cf - . | ssh "$HOST" "tar -xf - -C $DIR" || d
 BAD=0
 for p in $PAIRINGS; do
   S="$W/$p"; ROOT=$(mktemp -u /tmp/ame2e.XXXXXX); mkdir "$S" "$S/pc"
-  "$REPO/Scripts/local-relay.sh" "$S/relay" >"$S/relay.log" 2>&1 & PIDS="$PIDS $!"
+  "$MAC_REPO/Scripts/local-relay.sh" "$S/relay" >"$S/relay.log" 2>&1 & PIDS="$PIDS $!"
   for _ in $(seq 60); do
     RELAY=$(grep -m1 '^http://localhost:' "$S/relay.log") && curl -fs -m 2 "$RELAY/v1/health" >/dev/null && break
     RELAY=""; sleep 1
@@ -66,7 +67,7 @@ for p in $PAIRINGS; do
   printf '#!/bin/sh\nexec python3 -I "%s" "%s" "$@"\n' "$HERE/win-shim.py" "$S/config.json" >"$S/pc/windows-csharp"
   chmod +x "$S/pc/windows-csharp"
   bin() { [ "$1" = w ] && echo "$S/pc/windows-csharp" || echo "$MAC"; }
-  "$REPO/Scripts/e2e-headless.sh" --relay "$RELAY" --root "$ROOT" --out "$OUT/$p" \
+  "$MAC_REPO/Scripts/e2e-headless.sh" --relay "$RELAY" --root "$ROOT" --out "$OUT/$p" \
     --bin-a "$(bin "${p:0:1}")" --bin-b "$(bin "${p:1:1}")" --bin-c "$(bin "${p:2:1}")" >"$OUT/$p.txt" 2>&1 &
   E2E=$!; PIDS="$E2E $PIDS"
   wait $E2E || BAD=1

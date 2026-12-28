@@ -11,6 +11,6 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Core/Core.csproj" />
     <ProjectReference Include="../Support/Support.csproj" />
-    <Content Include="../../../vectors/**/*.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../external/agents-messager/vectors/**/*.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

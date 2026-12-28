@@ -1,32 +1,28 @@
-name: Windows
+name: CI
 
 on:
   push:
     branches: [main]
-    paths: [windows/**, vectors/**, external/**, .github/workflows/windows.yml]
   pull_request:
     branches: [main]
-    paths: [windows/**, vectors/**, external/**, .github/workflows/windows.yml]
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: Build and test on Windows
+    name: Build and test
     timeout-minutes: 20
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: windows
     env:
       TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          # The look, and the Mac repo with the shared test files.
           submodules: true
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 

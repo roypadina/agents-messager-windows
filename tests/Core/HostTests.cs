@@ -588,8 +588,8 @@ public sealed class CLITestVerbsTests
 
     private static async Task<int> RunWithoutHome(string cwd)
     {
-        var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "Cli", "bin", "Debug", "net10.0", OperatingSystem.IsWindows() ? "agents-messager.exe" : "agents-messager"));
+        var executable = CLITestCase.RepoPath("src", "Cli", "bin", "Debug", "net10.0",
+            OperatingSystem.IsWindows() ? "agents-messager.exe" : "agents-messager");
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = cwd };
         start.ArgumentList.Add("test");
         start.ArgumentList.Add("chats");

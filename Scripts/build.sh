@@ -16,8 +16,8 @@ for arg in "$@"; do
 done
 
 if [[ -z "$out" ]]; then
-    out="$windows_dir/../dist/windows"
-    [[ "$configuration" != Debug ]] || out="$out-test"
+    out="$windows_dir/dist"
+    [[ "$configuration" != Debug ]] || out="$out/test"
 fi
 mkdir -p -- "$out"
 out="$(cd -- "$out" && pwd)"

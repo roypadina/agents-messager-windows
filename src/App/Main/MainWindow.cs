@@ -14,7 +14,7 @@ namespace AgentsMessager.App;
 internal sealed class MainWindow : PDWindow
 {
     internal const string AppTitle = "Agents Messager";
-    internal const string IssuesPage = "https://github.com/roypadina/agents-messager/issues";
+    internal const string IssuesPage = "https://github.com/roypadina/agents-messager-windows/issues";
 
     private readonly AppModel model;
     private readonly MainPage page;

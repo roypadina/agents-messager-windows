@@ -356,13 +356,10 @@ public sealed partial class HostTests
         return new RunningHost(engine, path);
     }
 
-    private static string RepoFile(params string[] parts) =>
-        Path.GetFullPath(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", .. parts]));
-
     private async Task<Hooks.Result> RunHook(string kind, string home, CancellationToken token, string sid = "s1",
         Dictionary<string, string>? extra = null)
     {
-        var exe = RepoFile("windows", "src", "Cli", "bin", "Debug", "net10.0",
+        var exe = CLITestCase.RepoPath("src", "Cli", "bin", "Debug", "net10.0",
             OperatingSystem.IsWindows() ? "agents-messager.exe" : "agents-messager");
         var start = new ProcessStartInfo(exe)
         {
@@ -462,7 +459,7 @@ public sealed partial class HostTests
         using var host = new RunningHost(a.E, SocketPath());
         var home = Path.GetDirectoryName(host.Path)!;
         var sid = $"claude-{Environment.ProcessId}";
-        var plugin = RepoFile("windows", "plugin", "hooks", "hooks.json");
+        var plugin = CLITestCase.RepoPath("plugin", "hooks", "hooks.json");
         var hooks = JsonNode.Parse(File.ReadAllText(plugin))?["hooks"] as JsonObject;
         foreach (var eventName in new[] { "SessionStart", "Stop" })
         {

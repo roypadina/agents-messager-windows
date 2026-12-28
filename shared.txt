@@ -1,0 +1,8 @@
+# Files shared with the Mac repo. The Twin workflow is red when they changed there after the pinned commit.
+vectors
+agent-instructions
+plugin/hooks
+plugin/skills
+docs/APPROVALS.md
+docs/CLI.md # the generator reads the list of tools from it
+Scripts/gen-agent-instructions.sh
