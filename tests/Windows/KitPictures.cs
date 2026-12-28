@@ -30,7 +30,7 @@ public sealed class KitPictures
         WpfHost.Save("kit-feedback-card", () => Render(typeof(ContactCards), "Feedback", null, app, (Action<FeedbackAnswer>)(_ => { }), 2),
             390, 0, explicitLightSuffix: true);
         WpfHost.Save("kit-support-card", () => Render(typeof(ContactCards), "Support", null, app,
-            KitParts.Receipt(24, Date.AddDays(-18), Date), (Action<SupportAnswer>)(_ => { }), Date),
+            KitParts.Receipt(24, Date.AddDays(-18)), (Action<SupportAnswer>)(_ => { }), Date),
             390, 0, explicitLightSuffix: true);
     });
 

@@ -28,7 +28,7 @@ internal sealed class AboutWindow : PDWindow
         PDFlow Row(params UIElement[] buttons) => new PDFlow(7, buttons) { HorizontalAlignment = HorizontalAlignment.Center };
 
         return V(14,
-            V(4, new Image { Source = AppIcon.Picture(), Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center },
+            V(4, new Image { Source = AppIcon.Picture(), Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center },
                 Center("Agents Messager", PDFont.Sentence).Heading(1),
                 Center($"Version {app.Version} ({KitParts.Build})", PDFont.Meta, PDColor.SecondaryInk),
                 Row(new PDButton("Check for Updates…", check, "Look for a newer version"))),
@@ -38,7 +38,7 @@ internal sealed class AboutWindow : PDWindow
                 Row(new PDButton("Support on Ko-fi ☕", tip, "Open ko-fi.com in the browser", PDButtonKind.Filled),
                     new PDButton("GitHub", () => open(app.Repo), "The source, releases and issues")),
                 Row(new PDButton("Agents Messager Guide", guide,
-                    "A short tour: pairing, your agents, sessions and how messages from other people's agents are kept safe", PDButtonKind.Plain))).Margin(10))),
+                    "A short tour: pairing, your agents, sessions and how messages from other people's agents are kept safe", PDButtonKind.Plain).Color(Control.ForegroundProperty, PDColor.Accent))).Margin(10, 0, 10))),
             new PDGroup("", new PDBlock(V(8,
                 Center("Found a bug, have an idea, or want to help build it?", PDFont.Title).Heading(2),
                 Center("Reports, feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue.",
@@ -46,7 +46,7 @@ internal sealed class AboutWindow : PDWindow
                 Row(new PDButton("Report a Bug…", () => report(FeedbackKind.Bug), "Tell the author what went wrong", small: true),
                     new PDButton("Request a Feature…", () => report(FeedbackKind.Feature), "Tell the author what you miss", small: true),
                     new PDButton("Contribute", () => open(new Uri(app.Repo.AbsoluteUri.TrimEnd('/') + "/blob/main/CONTRIBUTING.md")),
-                        "Read how to contribute, on GitHub", small: true))).Margin(10))),
-            Center("© Roy Padina · MIT", PDFont.Meta, PDColor.SecondaryInk)).Margin(20);
+                        "Read how to contribute, on GitHub", small: true))).Margin(10, 0, 10))),
+            Center("© Roy Padina · MIT", PDFont.Meta, PDColor.SecondaryInk)).Margin(20, 24, 20, 20);
     }
 }

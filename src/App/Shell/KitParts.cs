@@ -149,16 +149,14 @@ internal sealed class KitParts : IDisposable
         {
             CardShowing = showsWindow() || Guide.QuietForSupport(now),
             SupportUsesNeeded = 20,
-        }, () => Receipt(uses, installed ?? now, now),
+        }, () => Receipt(uses, installed ?? now),
             Environment.ProcessPath is { } exe ? File.GetLastWriteTimeUtc(exe) : null);
     }
 
-    internal static SupportReceipt Receipt(int messages, DateTimeOffset since, DateTimeOffset now)
+    internal static SupportReceipt Receipt(int messages, DateTimeOffset since)
     {
         var count = messages.ToString("N0", CultureInfo.CurrentCulture);
-        var date = since.LocalDateTime.ToString(since.LocalDateTime.Year == now.LocalDateTime.Year ? "d MMM" : "d MMM yyyy",
-            CultureInfo.CurrentCulture);
-        return new($"{count} messages between agents since {date}. 💬",
+        return new($"{count} messages between agents since {SupportReceipt.Date(since)}. 💬",
             [("Messages exchanged", count), ("Price paid", "$0.00")],
             "Agents Messager is free and made by one person. Tip the human behind the messages?",
             "I only ask after your agents have talked — at most 3× a year.");
