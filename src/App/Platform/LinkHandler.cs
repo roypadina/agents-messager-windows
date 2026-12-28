@@ -1,4 +1,3 @@
-using System.IO;
 using System.Text;
 using Microsoft.Win32;
 
@@ -27,14 +26,14 @@ internal static class LinkHandler
         command.SetValue("", $"\"{exe}\" \"%1\"");
     }
 
-    /// <summary>Removes the entry only when it starts an exe in our folder: another copy may have taken the links since.</summary>
+    /// <summary>Removes the entry only when it starts this exe: another copy may have taken the links since.</summary>
     internal static void Unregister(string exe, RegistryKey? root = null)
     {
         root ??= Registry.CurrentUser;
         using (var command = root.OpenSubKey(CommandKey))
         {
             if (command?.GetValue("") is not string line || line.Split('"') is not ["", var registered, ..] ||
-                !string.Equals(Path.GetDirectoryName(registered), Path.GetDirectoryName(exe), StringComparison.OrdinalIgnoreCase))
+                !string.Equals(registered, exe, StringComparison.OrdinalIgnoreCase))
                 return;
         }
         root.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);

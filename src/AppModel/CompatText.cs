@@ -9,8 +9,8 @@ public static class CompatText
     public const string ReleasesPage = "https://github.com/roypadina/agents-messager-windows/releases";
 
     public const string Title = "Update Agents Messager to keep chatting";
-    /// <summary>The Mac offers its updater and Homebrew here.</summary>
-    public const string How = "Install the newest Agents Messager from its releases page, then open it again.";
+    public const string How = "Choose Check for Updates from the tray icon, or install the newest version from the releases page.";
+    public const string ReleasesHow = "Install the newest Agents Messager from its releases page, then open it again.";
 
     public static string Why(CompatReport r)
     {

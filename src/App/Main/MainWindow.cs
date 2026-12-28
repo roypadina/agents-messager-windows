@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,10 +24,12 @@ internal sealed class MainWindow : PDWindow
     private bool pending, showingDialog, closingForQuit;
     private PairingModel? shownPairing;
 
-    public MainWindow(AppModel model, Action? showSettings = null, Action? showAbout = null, Action? quit = null, Action? showPairing = null)
-        : this(model, new MainPage(model, MainPlacement.Load(model.Home)), showSettings, showAbout, quit, showPairing) { }
+    public MainWindow(AppModel model, Action? showSettings = null, Action? showAbout = null, Action? quit = null, Action? showPairing = null,
+        bool canUpdate = false, Action? checkForUpdate = null, Action? reportBug = null)
+        : this(model, new MainPage(model, MainPlacement.Load(model.Home), canUpdate: canUpdate, checkForUpdate: checkForUpdate),
+            showSettings, showAbout, quit, showPairing, reportBug) { }
 
-    private MainWindow(AppModel model, MainPage page, Action? showSettings, Action? showAbout, Action? quit, Action? showPairing)
+    private MainWindow(AppModel model, MainPage page, Action? showSettings, Action? showAbout, Action? quit, Action? showPairing, Action? reportBug)
         : base(AppTitle, page, 860, 560)
     {
         (this.model, this.page, this.quit, this.showPairing) = (model, page, quit, showPairing);
@@ -41,9 +42,9 @@ internal sealed class MainWindow : PDWindow
         page.Sessions.WidthChanged += ScheduleSave;
 
         page.ShowSettings = showSettings;
-        page.ShowAbout = showAbout ?? (() => AboutWindow.Show(this));
+        page.ShowAbout = showAbout;
         page.Quit = Quit;
-        page.OpenUrl = OpenUrl;
+        page.ReportBug = reportBug ?? (() => PanelParts.Open(new Uri(IssuesPage), msg => model.Error = msg));
         header = MainHeader.Of(model);
         Bar = page.BuildBar(header);
         Loaded += (_, _) =>
@@ -173,11 +174,6 @@ internal sealed class MainWindow : PDWindow
         }
     }
 
-    private void OpenUrl(string url)
-    {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { model.Error = Shown.ErrorText(e); }
-    }
 
     private void OnKey(object sender, KeyEventArgs e)
     {
@@ -243,13 +239,13 @@ internal sealed class MainPage : Grid
     public Action? ShowSettings { get; set; }
     public Action? ShowAbout { get; set; }
     public Action? Quit { get; set; }
-    public Action<string> OpenUrl { get; set; } = _ => { };
+    public Action? ReportBug { get; set; }
 
-    public MainPage(AppModel model, MainPlacement placement, bool picture = false)
+    public MainPage(AppModel model, MainPlacement placement, bool picture = false, bool canUpdate = false, Action? checkForUpdate = null)
     {
         (this.model, Placement) = (model, placement);
         Sessions = new SessionsView(model, placement.SidebarWidth, picture);
-        var connections = new ConnectionsView(model, url => OpenUrl(url));
+        var connections = new ConnectionsView(model, canUpdate, checkForUpdate ?? (() => PanelParts.OpenReleases(model)));
         var log = new LogView(model);
         Children.Add(new Live<MainTab>(model, () => model.Tab, tab => tab switch
         {
@@ -284,7 +280,7 @@ internal sealed class MainPage : Grid
     {
         yield return new("Settings…", ShowSettings, "Ctrl+,", PDGlyph.Gear);
         yield return new("About Agents Messager", ShowAbout, Glyph: PDGlyph.Info);
-        yield return new("Report a Bug…", () => OpenUrl(MainWindow.IssuesPage));
+        yield return new("Report a Bug…", ReportBug);
         yield return null;
         yield return new("Quit Agents Messager", Quit, "Ctrl+Q", PDGlyph.Power);
     }

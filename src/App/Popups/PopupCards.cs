@@ -168,6 +168,8 @@ internal sealed class PopupQueue : IDisposable
     private bool disposed;
     private long shownAt;
 
+    internal bool IsShowing => popup is not null;
+
     private sealed record PairingView(string Id, string PeerName, string? Hint, bool NeedsCode, int More);
 
     internal PopupQueue(AppModel app, PopupModel session, Action<PairingInfo> review, Action closePanel, Action<string> openChat)

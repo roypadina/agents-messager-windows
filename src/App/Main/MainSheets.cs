@@ -185,26 +185,3 @@ internal static class MainSheets
         return kind == PDButtonKind.Filled ? button.Default() : button;  // Enter answers only a filled one
     }
 }
-
-internal static class AboutWindow
-{
-    public static void Show(Window owner)
-    {
-        void Open(string url) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-        var w = new PDWindow("About Agents Messager", V(12,
-            PDLook.AppIcon is null ? null : new Image { Source = PDLook.AppIcon, Width = 96, Height = 96 },
-            Text(MainWindow.AppTitle, PDFont.Sentence).Heading(1),
-            Hint("Version " + AppInfo.Version),
-            new PDButton("GitHub", () => Open("https://github.com/roypadina/agents-messager-windows"), "The source, releases and issues"),
-            new PDButton("Report a Bug…", () => Open(MainWindow.IssuesPage), "Tell the author what went wrong"),
-            Hint("MIT")).Margin(24, 18, 24, 24), 404)
-        {
-            Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
-        };
-        w.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) w.Close();
-        };
-        w.ShowDialog();
-    }
-}

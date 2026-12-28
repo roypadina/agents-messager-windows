@@ -42,6 +42,7 @@ public sealed class RegistryTests : IDisposable
     [InlineData("\"C:\\Apps\\Other\\Agents Messager.exe\" \"%1\"")]
     [InlineData("\"C:\\Apps\\Agents Messager\\sub\\x.exe\" \"%1\"")]
     [InlineData("C:\\Apps\\Agents Messager\\x.exe %1")]
+    [InlineData("\"C:\\Apps\\Agents Messager\\Other.exe\" \"%1\"")]
     [InlineData("")]
     public void LinkOfAnotherProgramStays(string command)
     {

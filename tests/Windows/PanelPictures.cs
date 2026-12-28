@@ -33,7 +33,7 @@ public sealed class PanelPictures
         await empty.Model.Refresh();
         Save("status-panel-empty", () => Panel(empty.Model), 400, 390);
         Save("status-item-states", TrayStates, 320, 170);
-        Save("compat-right-click-menu", TrayMenu, 360, 520);
+        Save("compat-right-click-menu", TrayMenu, 360, 640);
 
         var sam = await world.PersonNamed("Sam");
         var alexandra = await world.PersonNamed("Alexandra Constantinopoulou-Montgomery Smith");
@@ -197,8 +197,7 @@ public sealed class PanelPictures
         PDPopup.MakeContent(PopupCards.Approval(request, more, _ => { }, Nothing, Nothing));
 
     internal static FrameworkElement Settings(SettingsModel model, string? output = null, string? message = null) =>
-        SettingsWindow.Build(model, new SettingsWindow.StartupSetting(() => SignInState.Off, _ => { }, _ => { }),
-            pictureOutput: output, pictureMessage: message);
+        KitPictures.Settings(model, output, message);
 
     private static FrameworkElement TrayStates()
     {
@@ -217,7 +216,7 @@ public sealed class PanelPictures
 
     private static FrameworkElement TrayMenu()
     {
-        var menu = PDMenu.Make(StatusTray.Menu(Actions, updateRequired: true, openReleases: Nothing));
+        var menu = PDMenu.Make(KitMenuTests.Menu(Actions, required: true, card: false, offer: false));
         var items = menu.Items.OfType<UIElement>().ToArray();
         menu.Items.Clear();
         var view = Box(V(3, items), PDColor.Surface, PDRadius.Group, 12, 8, PDColor.Stroke).Margin(16, 22, 16, 16);

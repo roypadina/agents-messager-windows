@@ -180,9 +180,12 @@ public sealed class AppModel : Observable
         foreach (var c in computed) base.Raise(c);
     }
 
+    internal Action<IReadOnlyList<Chat>> ChatsRead { get; set; } = _ => { };
+
     public async Task Refresh()
     {
         Chats = await Engine.Chats();
+        ChatsRead(Chats);
         Connections = await Engine.Connections();
         Pairings = await Engine.Pairings();
         OpenInvites = [.. (await Engine.Invites()).Where(i => i.State == "waiting")];

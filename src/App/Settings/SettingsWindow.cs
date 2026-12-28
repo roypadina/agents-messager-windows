@@ -14,20 +14,30 @@ internal sealed class SettingsWindow : PDWindow
 {
     private readonly SettingsModel model;
     private readonly StartupSetting startup;
-    private FrameworkElement? about;
+    private readonly PDLater save;
     private bool closing;
+    internal const string PlacementFile = "settings-window.json";
 
-    internal SettingsWindow(SettingsModel model, SignInStart signIn)
+    internal SettingsWindow(SettingsModel model, SignInStart signIn, KitParts kit, Action about)
         : base("Settings", new Border(), 520, 660)
     {
         this.model = model;
         startup = new StartupSetting(() => signIn.State, on => { if (on) signIn.TurnOn(); else signIn.TurnOff(); },
             message => model.Message = message);
-        Content = Build(model, startup, this, section => about = section);
+        Content = Build(model, startup, kit.Updater, kit.Usage, () => kit.Guide.ShowTour(), about, kit.Cards.Report.Show, kit.Cards.OpenTip, this);
         Bar = PDWindowBar.Plain(Title);
+        save = new PDLater(TimeSpan.FromMilliseconds(400), Save);
+        WindowPlacement.Load(model.Home, PlacementFile,
+            json => WindowPlacement.From(json, Width, Height, MinWidth, MinHeight), new WindowPlacement(Rect.Empty, false)).Restore(this);
+        LocationChanged += (_, _) => ScheduleSave();
+        SizeChanged += (_, _) => ScheduleSave();
+        StateChanged += (_, _) => ScheduleSave();
+        Closed += (_, _) => save.Stop();
         Activated += (_, _) => startup.Refresh();
         Closing += (_, e) =>
         {
+            save.Stop();
+            if (IsVisible) Save();
             if (closing || Dispatcher.HasShutdownStarted) return;
             e.Cancel = true;
             Hide();
@@ -35,11 +45,16 @@ internal sealed class SettingsWindow : PDWindow
         PanelParts.WindowKeys(this, escape: true);
     }
 
-    internal async void Open(bool showAbout = false)
+    private void ScheduleSave()
+    {
+        if (IsVisible) save.Start();
+    }
+
+    private void Save() => WindowPlacement.Save(model.Home, PlacementFile, this);
+
+    internal async void Open()
     {
         Bring();
-        if (showAbout && about is { } section)
-            await Dispatcher.InvokeAsync(() => section.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
         await model.ReloadApprovals();
     }
 
@@ -49,8 +64,9 @@ internal sealed class SettingsWindow : PDWindow
         Close();
     }
 
-    internal static FrameworkElement Build(SettingsModel model, StartupSetting startup, Window? owner = null,
-        Action<FrameworkElement>? aboutSection = null, string? pictureOutput = null, string? pictureMessage = null)
+    internal static FrameworkElement Build(SettingsModel model, StartupSetting startup, Updater updater, UsageData usage,
+        Action guide, Action about, Action<FeedbackKind> report, Action tip,
+        Window? owner = null, string? pictureOutput = null, string? pictureMessage = null)
     {
         var name = new PDField("Display name", model.Name, value => model.Name = value, width: 205,
             button: new PDButton("Save", async () => await model.SaveName(), "Save the name", small: true));
@@ -98,13 +114,15 @@ internal sealed class SettingsWindow : PDWindow
             v => v.HasOutput ? new PDBlock(PanelParts.Scroll(PanelParts.Selectable("Agent setup output", v.Output!, PDFont.Code), 110))
                 : new Border { Visibility = Visibility.Collapsed });
 
-        var about = new PDGroup("About",
-            new PDLine("Version", control: Text(AppInfo.Version, PDFont.Body)),
-            new PDBlock(new PDButton("Project page", () => PanelParts.Open(new Uri(new Uri(CompatText.ReleasesPage), "../"), msg => model.Message = msg),
-                "Open the Agents Messager project page", small: true, glyph: PDGlyph.Open)));
-        aboutSection?.Invoke(about);
+        var help = new PDGroup("Help",
+            new PDBlock(new PDFlow(7,
+                new PDButton("Agents Messager Guide", guide, "Open the guide", small: true),
+                new PDButton("About…", about, "About Agents Messager", small: true))),
+            new PDBlock(new PDFlow(7,
+                new PDButton("Report a Bug…", () => report(FeedbackKind.Bug), "Tell the author what went wrong", small: true),
+                new PDButton("Request a Feature…", () => report(FeedbackKind.Feature), "Tell the author what you miss", small: true),
+                new PDButton("Support on Ko-fi ☕", tip, "Open ko-fi.com in the browser", small: true))));
         return new PDSettings([new PDPage("Settings", PDGlyph.Gear, () => new PDPane(
-            new PDGroup("Startup", startup.View),
             new PDGroup("Your name", "Other people see this name for you by default, on your invitations and in their list of connections. When you change it, your connections get the new name.",
                 null, name),
             new PDGroup("Pop-ups", "A pairing request waits until you answer it.", null, popup),
@@ -114,7 +132,10 @@ internal sealed class SettingsWindow : PDWindow
             new PDGroup("Excluded folders", "Agents running inside these folders cannot use Agents Messager.", null, new ExcludedFolders(model, owner)),
             new PDGroup("Agents", $"Adds the agents-messager command (any agent can use it, or its MCP server) and wires the agent hosts it knows on {Words.ThisDevice} (Claude Code plugin, Codex tool entry). Restart open agent sessions afterwards.",
                 null, new PDBlock(new PDFlow(7, setup, remove, progress)), output),
-            about,
+            UpdateSettings.Group(updater),
+            UsageSettings.Group(usage, KitParts.Never, owner),
+            help,
+            new PDGroup("Startup", startup.View),
             new Live<(string? Message, bool Present)>(model, () => (pictureMessage ?? model.Message, (pictureMessage ?? model.Message) is not null),
                 m => m.Present ? PanelParts.Hint(m.Message!) : new Border { Visibility = Visibility.Collapsed })))], titles: false);
     }

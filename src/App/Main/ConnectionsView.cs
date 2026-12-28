@@ -10,7 +10,8 @@ namespace AgentsMessager.App;
 internal sealed class ConnectionsView : Grid
 {
     private readonly AppModel model;
-    private readonly Action<string> openUrl;
+    private readonly Action checkForUpdate;
+    private readonly bool canUpdate;
     private readonly PDStack stack = V(7);
     private readonly Dictionary<string, (object Value, ContentControl Row)> rows = [];
 
@@ -22,9 +23,9 @@ internal sealed class ConnectionsView : Grid
     private sealed record Snapshot(Rows<Version> Versions, Rows<Warning> Warnings, Rows<Pairing> Pairings, Rows<Invite> Invites,
         Rows<Person> People, string? Notice);
 
-    public ConnectionsView(AppModel model, Action<string> openUrl)
+    public ConnectionsView(AppModel model, bool canUpdate, Action checkForUpdate)
     {
-        (this.model, this.openUrl) = (model, openUrl);
+        (this.model, this.canUpdate, this.checkForUpdate) = (model, canUpdate, checkForUpdate);
         var top = Fill(Text("Connections", PDFont.Sentence).Heading(1), right: SessionsView.AddConnection(model)).Margin(0, 0, 0, 6);
         var body = new Live<Snapshot>(model, TakeSnapshot, Draw);
         Children.Add(Scroll(V(7, top, body).Margin(16, 16, 16, 16)).Named("Connections"));
@@ -33,8 +34,7 @@ internal sealed class ConnectionsView : Grid
     private Snapshot TakeSnapshot()
     {
         // The Swift connections page gives row notes. The Windows page also offers the update from here.
-        var versions = model.Compat.Relay is not null
-            ? Versions(model.Compat) : [];
+        var versions = Versions(model.Compat);
         return new(new(versions),
             new(model.Alerts.Select(a => new Warning(a.Id, AlertText(a),
                 a.Kind == AlertKind.LateUse && model.Connections.Any(c => c.Key == a.FirstKey) ? a.FirstKey : null)).ToArray()),
@@ -69,7 +69,7 @@ internal sealed class ConnectionsView : Grid
         for (var i = 0; i < state.Versions.Count; i++)
         {
             var version = state.Versions[i];
-            Put("version-" + i, version, () => VersionCard(version, openUrl));
+            Put("version-" + i, version, () => VersionCard(version));
         }
         foreach (var warning in state.Warnings)
             Put("alert-" + warning.Id, warning, () => WarningRow(warning));
@@ -222,11 +222,12 @@ internal sealed class ConnectionsView : Grid
 
     private static Version[] Versions(CompatReport report) =>
         [.. report.UpdateRequired ? new[] { new Version(CompatText.Title, CompatText.Why(report), true) } : [],
-         .. report.OutOfDate.Select(name => new Version(CompatText.PeerTitle(name), CompatText.PeerText, false))];
+         .. report.Relay is not null ? report.OutOfDate.Select(name => new Version(CompatText.PeerTitle(name), CompatText.PeerText, false)) : []];
 
-    private static FrameworkElement VersionCard(Version version, Action<string> open) => new PDRow(
+    private FrameworkElement VersionCard(Version version) => new PDRow(
         new PDSign(version.RequiresUpdate ? PDRole.Fix : PDRole.News, version.RequiresUpdate ? PDGlyph.Download : PDGlyph.Refresh),
         version.Title, line: Hint(version.Text), details: version.RequiresUpdate
-            ? V(6, new PDFlow(6, new PDButton("Open Releases Page…", () => open(CompatText.ReleasesPage),
-                "Download and install the newest version", PDButtonKind.Filled)), Hint(CompatText.How)) : null, titleLines: 2);
+            ? V(6, new PDFlow(6, new PDButton(canUpdate ? "Check for Updates…" : "Open releases page…", checkForUpdate,
+                canUpdate ? "Look for a newer version" : "Download and install the newest version", PDButtonKind.Filled)),
+                Hint(canUpdate ? CompatText.How : CompatText.ReleasesHow)) : null, titleLines: 2);
 }

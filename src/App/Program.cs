@@ -15,49 +15,67 @@ namespace AgentsMessager.App;
 internal static class Program
 {
     private const string Title = "Agents Messager";
-    private const string Background = "--background";
-    private const string Quit = "--quit";
-
     [STAThread]
     private static int Main(string[] args)
     {
-        Identity.Protector = new WindowsSecrets();
+        // The uninstaller waits on the parent. This worker only runs the bounded Claude Code step.
+        if (args is [Cleanup.ClaudeWorker]) return Cleanup.RunClaude();
+
+        var options = StartOptions.Start(args);
         Desktop? desktop = null;
+        Home? home = null;
         try
         {
+            if (options.Cleanup) return Cleanup.Run(Executable(), Title);
             var dispatcher = Dispatcher.CurrentDispatcher;
-            var command = args is [Quit] ? Quit : args is [Background] ? Background : LinkHandler.Parse(args) ?? "";
-            using var instance = SingleInstance.Claim(Title, command,
+            using var instance = SingleInstance.Claim(Title, options.Quit ? StartOptions.QuitFlag : options.Line,
                 text => dispatcher.InvokeAsync(() => desktop?.Receive(text)));
-            if (instance is null || command == Quit) return 0;
+            if (instance is null || options.Quit) return 0;
 
+            Identity.Protector = new WindowsSecrets();
+            home = Home.Current;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             PDLook.Start(app, Title, PDAccent.Sky, AppIcon.Picture());
-            desktop = new Desktop(app, Home.Current, Environment.ProcessPath ??
-                throw new InvalidOperationException("Cannot find the Agents Messager executable."), instance.StopTaking);
-            app.Startup += (_, _) => desktop.Begin(command);
+            desktop = new Desktop(app, home, Executable(), instance.StopTaking, options.BySetup);
+            app.Startup += (_, _) => desktop.Begin(options);
             return app.Run();
         }
         catch (Exception error)
         {
-            if (desktop is { Ready: true }) Crashed(error);
-            else CannotStart(error);
+            if (options.Cleanup || options.Quit) return 1;
+            StartError(error, home, desktop?.SetupWatches ?? options.BySetup, desktop?.Ready == true);
             return 1;
         }
     }
 
-    private static void Crashed(Exception error)
-    {
-        var file = Home.Current.File("last-error.txt");
-        // The type and the place, never the message: it can hold words of a session.
-        try { System.IO.File.WriteAllText(file, $"{DateTimeOffset.Now:O}\n{error.GetType()}\n{error.StackTrace}\n"); }
-        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
-        MessageBox.Show($"Agents Messager had to close. Start it again from the Start menu. Details for a bug report: {file}",
-            Title, MessageBoxButton.OK, MessageBoxImage.Error);
-    }
+    private static string Executable() => Environment.ProcessPath ??
+        throw new InvalidOperationException("Cannot find the Agents Messager executable.");
 
-    private static void CannotStart(Exception error) =>
-        MessageBox.Show(Shown.ErrorText(error), "Agents Messager cannot start", MessageBoxButton.OK, MessageBoxImage.Error);
+    private static void StartError(Exception error, Home? home, bool quietFailure, bool crashed = false)
+    {
+        if (quietFailure || crashed)
+        {
+            string? file = null;
+            // The type and the place, never the message: it can hold words of a session.
+            try
+            {
+                home ??= Home.Current;
+                file = home.File("last-error.txt");
+                System.IO.Directory.CreateDirectory(home.Path);
+                System.IO.File.WriteAllText(file, $"{DateTimeOffset.Now:O}\n{error.GetType()}\n{error.StackTrace}\n");
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException or AMError) { }
+            if (!quietFailure)
+                MessageBox.Show($"Agents Messager had to close. Start it again from the Start menu. Details for a bug report: {file}",
+                    Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        var words = error is AgentSocketError.Io && error.Message.Contains("already listens", StringComparison.Ordinal)
+            ? "An agents-messager daemon or another copy of Agents Messager holds the connection for this data folder. End it first, then open Agents Messager again."
+            : Shown.ErrorText(error);
+        MessageBox.Show(words, "Agents Messager cannot start", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
 
     internal static void Copy(string text) => Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, text), copy: true);
 
@@ -90,6 +108,11 @@ internal static class Program
         private readonly string exe;
         private readonly AppStart start;
         private readonly SignInStart signIn;
+        private readonly bool bySetup;
+        private readonly long startedAt = Stopwatch.GetTimestamp();
+        private readonly List<StartOptions> pending = [];
+        private KitParts? kit;
+        private AboutWindow? about;
         private MainWindow? main;
         private StatusTray? tray;
         private PopupQueue? popups;
@@ -100,13 +123,17 @@ internal static class Program
         private Task? starting;
         private Task? stopping;
         internal bool Ready { get; private set; }
-        private bool opening;
+        /// <summary>The setup watches a new version for 30 seconds and goes back when it ends with an error: no box may hold the program open.</summary>
+        internal bool SetupWatches => bySetup && Stopwatch.GetElapsedTime(startedAt) < TimeSpan.FromSeconds(60);
+        private int exitCode;
         private bool activatePairing = true;
 
-        internal Desktop(Application app, Home home, string exe, Action stopTaking)
+        internal Desktop(Application app, Home home, string exe, Action stopTaking, bool bySetup)
         {
             (this.app, this.home, this.exe, this.stopTaking) = (app, home, exe, stopTaking);
-            signIn = new SignInStart(Title, exe, Background);
+            this.bySetup = bySetup;
+            signIn = new SignInStart(Title, exe, StartOptions.Background);
+            EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(WindowLoaded));
             var presence = new SystemUserPresence(
                 () => pairing is { IsVisible: true } owner ? new WindowInteropHelper(owner).Handle : 0,
                 message => { if (pairing is { IsVisible: true } owner) PDWindow.Tell(owner, Title, message); });
@@ -119,13 +146,21 @@ internal static class Program
             app.DispatcherUnhandledException += (_, e) =>
             {
                 const int clipboardBusy = unchecked((int)0x800401D0);
-                if (e.Exception is not ExternalException { HResult: clipboardBusy }) return;
-                e.Handled = true;
-                PDWindow.Tell(app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w is not PDPanelWindow), Title, "Could not open the clipboard.");
+                if (e.Exception is ExternalException { HResult: clipboardBusy })
+                {
+                    e.Handled = true;
+                    PDWindow.Tell(app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w is not PDPanelWindow), Title, "Could not open the clipboard.");
+                }
+                else if (SetupWatches)
+                {
+                    e.Handled = true;
+                    StartError(e.Exception, home, quietFailure: true);
+                    _ = End(1);
+                }
             };
         }
 
-        internal async void Begin(string command)
+        internal async void Begin(StartOptions options)
         {
             if (stopping is not null) return;
             try
@@ -138,39 +173,85 @@ internal static class Program
                         Trace.TraceWarning("invite links are not registered: " + e.GetType().Name);  // pasting a link still works
                     }
                 }
-                if (LinkHandler.Parse([command]) is { } link) start.OpenLink(link);
+                var existingInstall = AppStart.RanBefore(home);
+                if (options.Link is { } link) start.OpenLink(link);
                 starting = start.Start();
                 await starting;
                 if (stopping is not null) return;
+                if (options.Open) ShowMain(start.Model!.Tab, true);
+                else if (!options.Quiet && start.Settings!.NeedsName) ShowName(start.Model!.Tab);
+                await kit!.Begin(options.Outcome, existingInstall, options.Quiet);
+                if (stopping is not null) return;
                 Ready = true;
                 SystemEvents.PowerModeChanged += PowerModeChanged;
-                if (command.Length == 0 || opening) ShowMain(start.Model!.Tab, true);
-                else if (command != Background && start.Settings!.NeedsName) ShowName(start.Model!.Tab);
+                SystemEvents.SessionSwitch += SessionSwitch;
+                foreach (var request in pending) _ = Handle(request);
+                pending.Clear();
+                if (options.Install) await kit.InstallUpdate();
             }
             catch (Exception error)
             {
                 if (stopping is not null) return;
-                CannotStart(error);
+                StartError(error, home, SetupWatches, Ready);
                 await End(1);
             }
         }
 
         internal void Receive(string message)
         {
+            if (stopping is not null || StartOptions.FromLine(message) is not { } options) return;
+            if (options.Quit) { _ = End(); return; }
+            if (options.Cleanup) return;
+            if (Ready) _ = Handle(options);
+            else pending.Add(options);
+        }
+
+        private async Task Handle(StartOptions options)
+        {
             if (stopping is not null) return;
-            if (message == Quit) { _ = End(); return; }
-            if (LinkHandler.Parse([message]) is { } link) { start.OpenLink(link); return; }
-            if (message.Length != 0) return;
-            if (Ready) ShowMain(start.Model!.Tab, true);
-            else opening = true;
+            try
+            {
+                if (options.Link is { } link) start.OpenLink(link);
+                if (options.Outcome is { } outcome) await kit!.Updater.ApplyOutcome(outcome);
+                if (stopping is not null) return;
+                if (options.Open)
+                {
+                    ShowMain(start.Model!.Tab, true);
+                    kit!.Guide.UserOpenedApp();
+                }
+                else if (!options.Quiet && options.Outcome is { Failed: false }) kit!.Guide.UserOpenedApp();
+                if (options.Install) await kit!.InstallUpdate();
+            }
+            catch (Exception error) { Trace.TraceWarning("Start request failed: " + error.GetType().Name); }
+        }
+
+        private bool ShowsWindow() => app.Windows.OfType<Window>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized)
+            || popups?.IsShowing == true;
+
+        // As on the Mac: the guide may open over the main window, Settings and About, never over something that waits for an answer.
+        private bool GuideWaits() => popups?.IsShowing == true || kit?.Cards.Entries().Count > 0 ||
+            app.Windows.OfType<Window>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized && w != main && w != settings && w != about);
+
+        private void MakeWay()
+        {
+            tray?.ClosePanel();
+            kit?.MakeWay();
+        }
+
+        private void WindowLoaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is PDWindow { IsVisible: true }) MakeWay();
         }
 
         private void Built()
         {
             if (stopping is not null) return;
             var model = start.Model!;
-            var actions = new WindowActions(tab => ShowMain(tab, true), Add, () => ShowSettings(), () => ShowSettings(about: true), () => _ = End());
-            main = new MainWindow(model, showSettings: actions.Settings, showAbout: actions.About, quit: actions.Quit);
+            kit = new KitParts(app, model, start.Settings!, signIn, ShowsWindow, GuideWaits, () => popups?.IsShowing == true, () => _ = End());
+            var actions = new WindowActions(tab => ShowMain(tab, true), Add, ShowSettings, ShowAbout, () => _ = End(),
+                kit.App.CanUpdate, kit.CheckForUpdates, () => ShowReport(FeedbackKind.Bug));
+            main = new MainWindow(model, showSettings: actions.Settings, showAbout: actions.About, quit: actions.Quit,
+                canUpdate: actions.CanUpdate, checkForUpdate: actions.CheckForUpdate, reportBug: actions.ReportBug);
             main.IsVisibleChanged += (_, _) =>
             {
                 if (!main.IsVisible && pairing is { } sheet && sheet.Owner == main) sheet.Close();
@@ -181,8 +262,8 @@ internal static class Program
                 ShowMain(MainTab.Connections, true, requireName: false);
                 model.Review(p);
                 if (pairing is { } window) window.Bring();
-            }, () => tray?.ClosePanel(), chat => { model.Select(chat); ShowMain(MainTab.Chats, true); });
-            tray = new StatusTray(model, actions, popups.ReviewApprovals, popups.ReviewFiles);
+            }, MakeWay, chat => { model.Select(chat); ShowMain(MainTab.Chats, true); });
+            tray = new StatusTray(model, actions, popups.ReviewApprovals, popups.ReviewFiles, kit);
         }
 
         private void Add()
@@ -195,7 +276,7 @@ internal static class Program
         private void ShowMain(MainTab tab, bool activate, bool requireName = true)
         {
             if (stopping is not null) return;
-            tray?.ClosePanel();
+            MakeWay();
             activatePairing = activate;
             if (requireName && start.Settings?.NeedsName == true) { ShowName(tab); return; }
             if (main is null) return;
@@ -210,29 +291,53 @@ internal static class Program
 
         private void ShowName(MainTab then)
         {
-            tray?.ClosePanel();
+            MakeWay();
             if (name is null)
             {
                 var view = NamePrompt.Build(start.Settings!, () => { name?.Close(); ShowMain(then, true); }, scrolls: true);
                 var room = SystemParameters.WorkArea;
                 name = new PDWindow(Title, view, Math.Min(440, room.Width - 24)) { MaxHeight = room.Height - 24 };
                 name.Loaded += PanelParts.FocusFirst;
-                name.Closed += (_, _) => name = null;
+                name.Closed += (_, _) =>
+                {
+                    name = null;
+                    if (stopping is null) kit?.Guide.UserOpenedApp();
+                };
                 PanelParts.WindowKeys(name, escape: true);
             }
             name.Bring();
         }
 
-        private void ShowSettings(bool about = false)
+        private void ShowSettings()
         {
-            if (stopping is not null || start.Settings is not { } model) return;
-            tray?.ClosePanel();
+            if (stopping is not null || start.Settings is not { } model || kit is null) return;
+            MakeWay();
             if (settings is null)
             {
-                settings = new SettingsWindow(model, signIn);
+                settings = new SettingsWindow(model, signIn, kit, ShowAbout);
                 settings.Closed += (_, _) => settings = null;
             }
-            settings.Open(about);
+            if (!settings.IsVisible) kit.Usage.Count(UsageCounter.SettingsOpened);
+            settings.Open();
+        }
+
+        private void ShowAbout()
+        {
+            if (stopping is not null || kit is null) return;
+            MakeWay();
+            if (about is null)
+            {
+                about = new AboutWindow(kit, message => start.Model!.Error = message);
+                about.Closed += (_, _) => about = null;
+            }
+            about.Bring();
+        }
+
+        private void ShowReport(FeedbackKind kind)
+        {
+            if (stopping is not null || kit is null) return;
+            MakeWay();
+            kit.Cards.Report.Show(kind);
         }
 
         private void ModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -243,7 +348,7 @@ internal static class Program
             if (current == shownPairing) return;
             pairing?.Close();
             if (current is null) return;
-            tray?.ClosePanel();
+            MakeWay();
             var owner = main is { IsVisible: true } ? main : null;
             var window = new PDWindow(Title, PairingSheet.Build(current, () => pairing?.Close(), scrolls: true),
                 Math.Min(520, SystemParameters.WorkArea.Width - 24))
@@ -272,6 +377,14 @@ internal static class Program
         {
             if (e.Mode == PowerModes.Resume)
                 app.Dispatcher.InvokeAsync(() => { if (stopping is null) start.Woke(); });
+            else if (e.Mode == PowerModes.Suspend)
+                app.Dispatcher.InvokeAsync(() => kit?.MakeWay());
+        }
+
+        private void SessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock)
+                app.Dispatcher.InvokeAsync(() => kit?.MakeWay());
         }
 
         private void SessionEnding(object sender, SessionEndingCancelEventArgs e)
@@ -296,6 +409,9 @@ internal static class Program
         {
             stopTaking();
             SystemEvents.PowerModeChanged -= PowerModeChanged;
+            SystemEvents.SessionSwitch -= SessionSwitch;
+            kit?.Dispose();
+            kit = null;
             popups?.Dispose();
             tray?.Dispose();
             if (start.Model is { } model) model.PropertyChanged -= ModelChanged;
@@ -310,8 +426,9 @@ internal static class Program
 
         private async Task End(int exitCode = 0)
         {
+            if (exitCode != 0) this.exitCode = exitCode;
             await Stop();
-            if (!app.Dispatcher.HasShutdownStarted) app.Shutdown(exitCode);
+            if (!app.Dispatcher.HasShutdownStarted) app.Shutdown(this.exitCode);
         }
     }
 }
