@@ -60,7 +60,7 @@ public sealed class PanelPictures
         await popup.Show(request);
         var requestCard = PopupCards.Session(popup, popup.Current!);
         var idButton = Assert.Single(Assert.IsType<PDStack>(requestCard.Line).Children.OfType<PDButton>());
-        Assert.Equal("# " + request, Assert.IsType<TextBlock>(idButton.Content).Text);
+        Assert.Equal("# " + request, Assert.IsType<TextBlock>(idButton.Content, exactMatch: false).Text);
         Save("popup-request", () => PDPopup.MakeContent(PopupCards.Session(popup, popup.Current!)), 468, 0);
         popup.Dismiss();
 

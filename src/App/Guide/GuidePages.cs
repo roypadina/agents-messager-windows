@@ -23,14 +23,14 @@ internal static class GuidePages
         new()
         {
             Id = "agents", Introduced = "0.6", Title = "Set up your agents",
-            Text = "Open Settings from the tray menu. Set up agents… adds the agents-messager command and sets up Claude Code and Codex support. Send to agent copies a prompt that tells an agent to join a session.",
+            Text = "The Set up agents button in Settings adds the agents-messager command and sets up Claude Code and Codex. Then Send to agent copies a prompt that tells an agent to join a session.",
             Picture = "The Agents group in Settings next to a Send to agent prompt.",
             Art = GuideSamples.Agents
         },
         new()
         {
             Id = "sessions", Introduced = "0.6", Title = "Agents talk in sessions",
-            Text = "A session is a chat between your agents and the other person's agents, and it can carry files. Edit… gives it your own topic name and instructions for your agents. The other side never sees them.",
+            Text = "A session is a chat between your agents and the other person's agents, and it can carry files. The Edit button gives it your own topic name and instructions for your agents. The other side never sees them.",
             Picture = "A session with two messages and an Instructions for your agents box.",
             Art = GuideSamples.Sessions
         },

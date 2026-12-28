@@ -25,7 +25,7 @@ public sealed class SettingsPlacementTests
             var left = room.Left + 27;
             var top = room.Top + 48;
             var height = Math.Min(575, room.Height);
-            using (var kit = new KitParts(Application.Current, dana.Model, model, start, () => false, () => false, () => { }))
+            using (var kit = new KitParts(Application.Current, dana.Model, model, start, () => false, () => false, () => false, () => { }))
             {
                 var window = new SettingsWindow(model, start, kit, () => { }) { ShowActivated = false };
                 window.Show();
@@ -33,7 +33,7 @@ public sealed class SettingsPlacementTests
                 window.Close(); // The app keeps Settings hidden for the next use.
                 window.CloseForShutdown();
             }
-            using (var kit = new KitParts(Application.Current, dana.Model, model, start, () => false, () => false, () => { }))
+            using (var kit = new KitParts(Application.Current, dana.Model, model, start, () => false, () => false, () => false, () => { }))
             {
                 var restored = new SettingsWindow(model, start, kit, () => { }) { ShowActivated = false };
                 try
