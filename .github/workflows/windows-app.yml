@@ -20,6 +20,7 @@ jobs:
       publish: ./publish.ps1
       setup-script: ./setup.iss
       release: ${{ inputs.release == true }}
+      update-key: ${{ vars.WINDOWS_UPDATE_PUBLIC_KEY }}
       feedback-endpoint: https://roypadina-app-feedback.roypadina.workers.dev
 
   agents-through-update:
