@@ -28,8 +28,10 @@ internal sealed class PictureWorld : EngineTestCase
     private async Task<Person> Start(string name, Home? home, int version, int minimum)
     {
         var peer = await Peer(name, home, config: Config() with { ExcludedFolders = [], FilesFolder = Path.Combine(Dirs.New("am-saved"), "saved"), Proto = version, MinPeerProto = minimum });
-        return new(peer, new AppModel(peer.E, peer.Home, new Presence(), _ => { }, now: () => Clock.Date));
+        return new(peer, ModelFor(peer));
     }
+
+    internal AppModel ModelFor(Peer peer) => new(peer.E, peer.Home, new Presence(), _ => { }, now: () => Clock.Date);
 
     public async Task<Person> RequireRelayUpdate(Person person)
     {

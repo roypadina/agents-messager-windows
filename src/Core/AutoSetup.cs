@@ -5,12 +5,14 @@ namespace AgentsMessager;
 
 /// <summary>
 /// What the app does by itself around `Setup`: wire the agents it finds on the first launch, and refresh what is wired after an update.
-/// The only thing it stores is `&lt;home&gt;/setup-state.json` (the app version it last ran for), in its own file so an older app
+/// It stores `&lt;home&gt;/setup-state.json` (the app version it last ran for and whether setup was removed), so an older app
 /// version's settings save can never drop it, and an older version simply ignores it.
 /// </summary>
 public sealed class AutoSetup
 {
     private const string RefreshPending = "refresh pending";
+    private const string StateFile = "setup-state.json";
+    private const string RemovedKey = "setupRemoved";
 
     public abstract record Outcome
     {
@@ -27,7 +29,7 @@ public sealed class AutoSetup
         public sealed record Refused(string Text) : Outcome;
     }
 
-    internal sealed record State(string Version, string? Failure);
+    internal sealed record State(string Version, string? Failure, bool SetupRemoved);
 
     public Setup Setup { get; }
     public string StateUrl { get; }
@@ -41,14 +43,14 @@ public sealed class AutoSetup
         Setup = setup ?? new Setup();
         Version = version;
         ExistingInstall = existingInstall;
-        StateUrl = (home ?? Home.Current).File("setup-state.json");
+        StateUrl = (home ?? Home.Current).File(StateFile);
     }
 
-    private State? Load()
+    private static State? Load(string path)
     {
         try
         {
-            if (Files.ReadIfExists(StateUrl) is not { } data) return null;
+            if (Files.ReadIfExists(path) is not { } data) return null;
             using var doc = JsonDocument.Parse(data);
             var o = doc.RootElement;
             if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("version", out var v) || v.ValueKind != JsonValueKind.String) return null;
@@ -58,15 +60,47 @@ public sealed class AutoSetup
                 if (f.ValueKind != JsonValueKind.String) return null;
                 failure = f.GetString();
             }
-            return new State(v.GetString()!, failure);
+            return new State(v.GetString()!, failure,
+                o.TryGetProperty(RemovedKey, out var removed) && removed.ValueKind == JsonValueKind.True);
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (StateError(e)) { return null; }
+    }
+
+    private static bool StateError(Exception e) => e is AMError or JsonException or InvalidOperationException || Files.IsFileError(e);
+
+    internal static bool NeedsSetup(Home home) => Load(home.File(StateFile))?.SetupRemoved == true;
+
+    // Cleanup and manual setup only change the note in an existing state file.
+    private static bool UpdateRemovalNote(bool removed, Home? home)
+    {
+        try
+        {
+            var path = (home ?? Home.Current).File(StateFile);
+            if (Files.ReadIfExists(path) is not { } data || JsonNode.Parse(data) is not JsonObject state) return true;
+            if (removed)
+                state[RemovedKey] = true;
+            else if (!state.Remove(RemovedKey))
+                return true;
+            return Files.WriteAtomic(System.Text.Encoding.UTF8.GetBytes(state.ToJsonString()), path, createFolder: false);
+        }
+        catch (Exception e) when (StateError(e)) { return false; }
+    }
+
+    internal static void NoteUninstall(Home? home = null) => UpdateRemovalNote(true, home);
+
+    internal static (string Text, bool Ok) RunManual(Setup setup, IReadOnlyList<Setup.Part> parts, bool uninstall, Home? home = null)
+    {
+        var result = uninstall ? setup.Uninstall(parts) : setup.Install(parts);
+        if (result.Ok && setup.Windows && !setup.DryRun && parts.Count == 0 && !UpdateRemovalNote(false, home))
+            return (result.Text + "\nCould not save setup-state.json.", false);
+        return result;
     }
 
     private bool Save(string? failure, string? version = null)
     {
         var o = new JsonObject { ["version"] = version ?? Version };
         if (failure is not null) o["failure"] = failure;
+        if (Load(StateUrl)?.SetupRemoved == true) o[RemovedKey] = true;
         try
         {
             Files.WriteAtomic(System.Text.Encoding.UTF8.GetBytes(o.ToJsonString()), StateUrl);
@@ -79,7 +113,7 @@ public sealed class AutoSetup
     }
 
     /// <summary>The failure of the last automatic run, for Settings.</summary>
-    public string? LastFailure() => Load()?.Failure;
+    public string? LastFailure() => Load(StateUrl)?.Failure;
 
     private bool CodexPresent()
     {
@@ -93,7 +127,7 @@ public sealed class AutoSetup
     /// <summary>Blocking (it runs `claude plugin ...`): call it off the UI thread. Never throws; a failure is in the outcome and the state file.</summary>
     public Outcome Run()
     {
-        if (Load() is not { } state) return ExistingInstall ? RecordOnly() : FirstRun();
+        if (Load(StateUrl) is not { } state) return ExistingInstall ? RecordOnly() : FirstRun();
         return state.Version == Version ? new Outcome.Nothing() : Refresh();
     }
 

@@ -80,16 +80,19 @@ internal static class StatusPanelView
                 rows[key] = (value, build());
             }
 
+            if (model.Settings.SetupRemoved)
+                Add("setup-again", true, () => SetupAgainRow.Build(model.Settings));
             if (model.Compat.UpdateRequired)
             {
                 var why = CompatText.Why(model.Compat);
-                Add("update", why, () => new PDRow(new PDSign(PDRole.Fix, PDGlyph.Download), CompatText.Title,
+                var first = next is PanelNext.Update;
+                Add("update", (why, first), () => new PDRow(new PDSign(PDRole.Fix, PDGlyph.Download), CompatText.Title,
                     titleLines: 2, line: V(7, PanelParts.Hint(why),
                         PanelParts.Hint(actions.CanUpdate ? CompatText.How : CompatText.ReleasesHow)),
                     actions: [new PDButton(actions.CanUpdate ? "Check for Updates…" : "Open releases page",
                         actions.CheckForUpdate ?? (() => PanelParts.OpenReleases(model)),
                         actions.CanUpdate ? "Look for a newer version" : "Open the releases page for the newest version",
-                        PDButtonKind.Filled, small: true).Default()]));
+                        first ? PDButtonKind.Filled : PDButtonKind.Tinted, small: true) { IsDefault = first }]));
             }
             foreach (var peer in model.Compat.OutOfDate)
                 Add("old-" + peer, peer, () => new PDRow(new PDSign(PDRole.Waiting, PDGlyph.Refresh), CompatText.PeerTitle(peer),

@@ -39,7 +39,7 @@ public sealed class AppStart(Home home, IUserPresence presence, Action<string> c
             Seconds = () => AppSettings.Load(home).Popup,
             OnOpen = id => { model.Select(id); ShowWindow(MainTab.Chats, true); }
         };
-        var settings = Settings = new SettingsModel(engine, home);
+        var settings = Settings = model.Settings;
         model.ApprovalsChanged = settings.ReloadApprovals;
         Built();
 

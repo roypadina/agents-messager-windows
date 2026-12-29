@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
@@ -12,6 +13,53 @@ namespace AgentsMessager.Tests;
 
 public sealed class MainPictures
 {
+    [Fact]
+    public Task AgentSetupAfterReinstall() => WpfHost.Run(async () =>
+    {
+        await using var world = new PictureWorld();
+        var person = await world.Make("Dana Levi");
+        var home = person.Peer.Home;
+        File.WriteAllText(home.File("setup-state.json"), """{"version":"1.0"}""");
+        var before = world.ModelFor(person.Peer);
+        Check(MainPage.Picture(before), 860, expected: false);
+        Check(PanelPictures.Panel(before), 400, expected: false);
+
+        AutoSetup.NoteUninstall(home);
+        var after = world.ModelFor(person.Peer);
+        foreach (var tab in Enum.GetValues<MainTab>())
+        {
+            after.Tab = tab;
+            Check(MainPage.Picture(after), 860, expected: true);
+        }
+        after.Tab = MainTab.Chats;
+        Check(PanelPictures.Panel(after), 400, expected: true);
+        Save("main-setup-again", after);
+        WpfHost.Save("tray-setup-again", () => PanelPictures.Panel(after), 400, 0);
+
+        static void Check(FrameworkElement view, double width, bool expected)
+        {
+            view.Measure(new Size(width, 560));
+            view.Arrange(new Rect(0, 0, width, 560));
+            view.UpdateLayout();
+            var elements = LiveFocus.Descendants(view).ToArray();
+            var buttons = elements.OfType<PDButton>().Where(b => AutomationProperties.GetName(b) == "Set up agents");
+            var text = elements.OfType<TextBlock>().Select(t => t.Text).ToArray();
+            if (expected)
+            {
+                var button = Assert.Single(buttons);
+                Assert.True(button.Focusable && button.IsTabStop && button.IsEnabled);
+                Assert.Contains("Your agents need to be set up again", text);
+                Assert.Contains("Uninstalling removed the setup of Claude Code and Codex. Your sessions and connections are still here.", text);
+                Assert.Contains("1 of 1 needs you", text);
+            }
+            else
+            {
+                Assert.Empty(buttons);
+                Assert.DoesNotContain("Your agents need to be set up again", text);
+            }
+        }
+    });
+
     [Fact]
     public Task MainTabs() => WpfHost.Run(async () =>
     {

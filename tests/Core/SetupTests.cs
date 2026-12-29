@@ -383,6 +383,88 @@ public sealed class SetupTests : IDisposable
         }, binary ?? Exe, Install, dry)
     { UserPath = userPath };
 
+    [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, false, true, false)]
+    public void UninstallNotesOnlyOurRemovedSetupInAnExistingStateFile(bool codex, bool path, bool state, bool noted)
+    {
+        var home = new Home(Path.Combine(root, "app"));
+        var auto = new AutoSetup("1.0", true, Win(), home);
+        if (state) Write("""{"version":"1.0","failure":"Earlier failure","future":42}""", auto.StateUrl);
+        var other = Win(binary: Path.Combine(root, "other", "agents-messager.exe"));
+        Assert.True((codex ? auto.Setup : other).Install([Setup.Part.Codex]).Ok);
+        if (path) Assert.True(auto.Setup.Install([Setup.Part.Cli]).Ok);
+        else Assert.True(other.Install([Setup.Part.Cli]).Ok);
+
+        void Removed() => AutoSetup.NoteUninstall(home);
+        Assert.True(auto.Setup.UninstallCodex(ownCopyOnly: true, removed: Removed).Ok);
+        Assert.True(auto.Setup.RemoveFromPath(Removed).Ok);
+        Assert.Equal(noted, AutoSetup.NeedsSetup(home));
+        Assert.Equal(state, Directory.Exists(home.Path));
+        if (state)
+        {
+            var saved = JsonNode.Parse(File.ReadAllText(auto.StateUrl))!;
+            Assert.Equal("1.0", (string?)saved["version"]);
+            Assert.Equal("Earlier failure", (string?)saved["failure"]);
+            Assert.Equal(42, (int?)saved["future"]);
+        }
+    }
+
+    [Fact]
+    public void UnwritableSetupNoteDoesNotFailCleanup()
+    {
+        var home = new Home(Path.Combine(root, "app"));
+        Directory.CreateDirectory(home.File("setup-state.json"));
+        var setup = Win();
+        Assert.True(setup.Install([Setup.Part.Cli]).Ok);
+        Assert.True(setup.RemoveFromPath(() => AutoSetup.NoteUninstall(home)).Ok);
+        Assert.Equal("", userPath.Current?.Value);
+    }
+
+    [Fact]
+    public void SetupNoteSurvivesLaunchAndUpdateWithoutReinstalling()
+    {
+        var home = new Home(Path.Combine(root, "app"));
+        var current = new AutoSetup("1.0", true, Win(), home);
+        Assert.IsType<AutoSetup.Outcome.Recorded>(current.Run());
+        AutoSetup.NoteUninstall(home);
+
+        Assert.IsType<AutoSetup.Outcome.Nothing>(current.Run());
+        Assert.True(AutoSetup.NeedsSetup(home));
+        var next = new AutoSetup("1.1", false, Win(), home);
+        Assert.Equal(new AutoSetup.Outcome.Refreshed(true, ""), next.Run());
+        Assert.True(AutoSetup.NeedsSetup(home));
+        Assert.IsType<AutoSetup.Outcome.Nothing>(next.Run());
+        Assert.False(File.Exists(next.Setup.CodexConfig));
+        Assert.Equal(0, userPath.Writes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlySuccessfulFullManualSetupOrRemovalClearsTheNote(bool uninstall)
+    {
+        var home = new Home(Path.Combine(root, "app"));
+        var auto = new AutoSetup("1.0", true, Win(), home);
+        Assert.IsType<AutoSetup.Outcome.Recorded>(auto.Run());
+        AutoSetup.NoteUninstall(home);
+        Write(Setup.Begin, auto.Setup.CodexConfig);  // a managed block without an end marker fails both actions
+
+        Assert.False(AutoSetup.RunManual(auto.Setup, [], uninstall, home).Ok);
+        Assert.True(AutoSetup.NeedsSetup(home));
+        Assert.True(AutoSetup.RunManual(Win(dry: true), [], uninstall, home).Ok);
+        Assert.True(AutoSetup.NeedsSetup(home));
+        Assert.True(AutoSetup.RunManual(auto.Setup, [Setup.Part.Cli], uninstall, home).Ok);
+        Assert.True(AutoSetup.NeedsSetup(home));
+
+        File.Delete(auto.Setup.CodexConfig);
+        Assert.True(AutoSetup.RunManual(auto.Setup, [], uninstall, home).Ok);
+        Assert.False(AutoSetup.NeedsSetup(home));
+        Assert.IsType<AutoSetup.Outcome.Nothing>(auto.Run());
+    }
+
     private void WinClaude(string path) => FakeClaude(path, """
         echo "$*" >> "$FAKE_LOG"
         [ "$1" = "--version" ] && echo "$FAKE_VERSION"

@@ -191,7 +191,7 @@ public static partial class CLI
             }
         }
         var setup = new AgentsMessager.Setup(dryRun: dry);
-        var result = uninstall ? setup.Uninstall(parts) : setup.Install(parts);
+        var result = AutoSetup.RunManual(setup, parts, uninstall);
         Out(result.Text);
         return result.Ok ? 0 : 1;
     }

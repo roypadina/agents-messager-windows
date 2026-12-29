@@ -448,7 +448,7 @@ public sealed class Setup
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
     }
 
-    internal (bool Ok, ImmutableList<string> Lines) UninstallCodex(bool ownCopyOnly = false)
+    internal (bool Ok, ImmutableList<string> Lines) UninstallCodex(bool ownCopyOnly = false, Action? removed = null)
     {
         var cfg = CodexConfig;
         if (DryRun) return Result(true, $"codex: remove the lines from {Begin} to {End} in {cfg}, nothing else");
@@ -464,6 +464,7 @@ public sealed class Setup
             if (start > 0 && lines[start - 1].All(c => c == '\r')) { start--; count++; }
             lines.RemoveRange(start, count);
             Replace(string.Join("\n", lines), url);
+            removed?.Invoke();
             return Result(true, $"codex: managed block removed from {cfg}");
         }
         catch (Exception e) when (IsFileError(e)) { return Result(false, $"codex: FAILED {e.Message}"); }
@@ -531,7 +532,7 @@ public sealed class Setup
         return Result(true, $"cli: removed {Link}");
     }
 
-    private (bool Ok, ImmutableList<string> Lines) RemoveFromPath()
+    internal (bool Ok, ImmutableList<string> Lines) RemoveFromPath(Action? removed = null)
     {
         if (DryRun) return Result(true, $"cli: remove {Q(BinDir)} from your user PATH");
         try
@@ -539,6 +540,7 @@ public sealed class Setup
             if (UserPath!.Read() is not var (value, expand) || !value.Split(';').Any(IsOurDir))
                 return Result(true, $"cli: {BinDir} is not on your user PATH");
             UserPath.Write(string.Join(";", value.Split(';').Where(e => !IsOurDir(e))), expand);
+            removed?.Invoke();
         }
         catch (Exception e) when (IsPathError(e)) { return Result(false, $"cli: FAILED {e.Message}"); }
         return Result(true, $"cli: removed {BinDir} from your user PATH");

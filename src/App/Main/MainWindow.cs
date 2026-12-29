@@ -247,12 +247,15 @@ internal sealed class MainPage : Grid
         Sessions = new SessionsView(model, placement.SidebarWidth, picture);
         var connections = new ConnectionsView(model, canUpdate, checkForUpdate ?? (() => PanelParts.OpenReleases(model)));
         var log = new LogView(model);
-        Children.Add(new Live<MainTab>(model, () => model.Tab, tab => tab switch
+        var content = new Live<MainTab>(model, () => model.Tab, tab => tab switch
         {
             MainTab.Chats => Sessions,
             MainTab.Connections => connections,
             _ => log
-        }));
+        });
+        var setup = new Live<bool>(model.Settings, () => model.Settings.SetupRemoved, removed =>
+            removed ? SetupAgainRow.Build(model.Settings).Margin(14, 9, 14, 9) : new Border());
+        Children.Add(Fill(content, top: setup));
     }
 
     public static FrameworkElement Picture(AppModel model)

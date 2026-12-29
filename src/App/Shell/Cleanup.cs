@@ -24,9 +24,10 @@ internal static class Cleanup
         {
             // Setup has already waited for the app to quit. Codex can be locked: handle it first.
             var setup = InstallSetup(exe);
-            if (!setup.UninstallCodex(ownCopyOnly: true).Ok) return Stopped(part);
+            void Removed() => AutoSetup.NoteUninstall();
+            if (!setup.UninstallCodex(ownCopyOnly: true, removed: Removed).Ok) return Stopped(part);
             part = "the PATH entry";
-            if (!setup.Uninstall([Setup.Part.Cli]).Ok) return Stopped(part);
+            if (!setup.RemoveFromPath(Removed).Ok) return Stopped(part);
             part = "invite links";
             LinkHandler.Unregister(exe);
             part = "start at sign-in";

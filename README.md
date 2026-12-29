@@ -78,6 +78,7 @@ It also asks Claude Code to remove the plugin and its local marketplace.
 
 The uninstaller asks whether to delete the app data in `%LOCALAPPDATA%\AgentsMessager`.
 Keep it to retain your identity, connections, history, settings and approvals.
+After reinstalling, choose **Set up agents** in the main window or tray panel when asked to reconnect Claude Code and Codex.
 Files you saved outside that folder stay where you saved them.
 
 If the uninstaller could not ask Claude Code to clean up, run the following commands in a terminal.

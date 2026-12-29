@@ -7,6 +7,7 @@ public abstract record PanelNext
 {
     private PanelNext() { }
 
+    public sealed record SetupAgain : PanelNext;
     public sealed record Update : PanelNext;
     public sealed record Approvals : PanelNext;
     public sealed record Files : PanelNext;
@@ -42,6 +43,7 @@ public static class StatusPanel
 
     public static PanelNext Next(AppModel model)
     {
+        if (model.Settings.SetupRemoved) return new PanelNext.SetupAgain();
         if (model.Compat.UpdateRequired) return new PanelNext.Update();
         if (!model.Approvals.IsEmpty) return new PanelNext.Approvals();
         if (!model.AskedFiles.IsEmpty) return new PanelNext.Files();

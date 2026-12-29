@@ -144,10 +144,21 @@ public sealed class AppModel : Observable
     public AppModel(Engine engine, Home home, IUserPresence presence, Action<string> copy, Action<string, string>? copyHtml = null, Func<DateTimeOffset>? now = null)
     {
         (Engine, Home, Copy, this.presence, this.copyHtml, this.now) = (engine, home, copy, presence, copyHtml, now);
+        Settings = new SettingsModel(engine, home);
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsModel.SetupRemoved))
+            {
+                Raise(nameof(NeedsYou));
+                Raise(nameof(AttentionCount));
+            }
+        };
         var seen = AppState.Load(home).ViewedSeq;
         Viewed = seen ?? ImmutableDictionary<string, long>.Empty;
         baselined = seen is not null;
     }
+
+    internal SettingsModel Settings { get; }
 
     // What the engine hands out is new on every call; these compare the lists inside too.
     private static bool Same(PairingInfo a, PairingInfo b) => a with { Code = b.Code } == b && a.Code.SequenceEqual(b.Code);
@@ -257,9 +268,9 @@ public sealed class AppModel : Observable
 
     /// <summary>Chats waiting for the user: a request nobody answered, or messages not seen yet in a chat that is still going.</summary>
     public ImmutableList<Chat> Attention => [.. Chats.Where(c => c.State != ChatState.Closed && (c.State == ChatState.Request || Unread(c) > 0))];
-    public int AttentionCount => Attention.Count + Pairings.Count(p => p.NeedsYou) + Alerts.Count + Approvals.Count + AskedFiles.Count;
+    public int AttentionCount => Attention.Count + Pairings.Count(p => p.NeedsYou) + Alerts.Count + Approvals.Count + AskedFiles.Count + (Settings.SetupRemoved ? 1 : 0);
     /// <summary>Something waits for the user: a code to compare or a warning to dismiss (the tray icon's "needs you" mark).</summary>
-    public bool NeedsYou => Pairings.Any(p => p.NeedsYou) || !Alerts.IsEmpty || !Approvals.IsEmpty || !AskedFiles.IsEmpty || Compat.UpdateRequired;
+    public bool NeedsYou => Settings.SetupRemoved || Pairings.Any(p => p.NeedsYou) || !Alerts.IsEmpty || !Approvals.IsEmpty || !AskedFiles.IsEmpty || Compat.UpdateRequired;
 
     public void MarkViewed()
     {
@@ -817,6 +828,8 @@ public sealed class SettingsModel : Observable
     public ImmutableList<FileAllowance> Allowances { get; private set => SetList(ref field, value); } = [];
     public string? SetupOutput { get; private set => Set(ref field, value); }
     public bool SettingUp { get; private set => Set(ref field, value); }
+    public bool SetupRemoved { get; private set => Set(ref field, value); }
+    public bool SetupFailed { get; private set => Set(ref field, value); }
     /// <summary>First launch: what was set up by itself, shown in the first-run window.</summary>
     public string? FirstRunSetup { get; private set => Set(ref field, value); }
     public string Relay { get; }
@@ -829,6 +842,7 @@ public sealed class SettingsModel : Observable
         var saved = AppSettings.Load(home);
         Folders = saved.Folders;
         PopupSeconds = saved.Popup;
+        SetupRemoved = AutoSetup.NeedsSetup(home);
     }
 
     /// <summary>Chat pop-ups close after this many seconds (3 to 300).</summary>
@@ -909,21 +923,28 @@ public sealed class SettingsModel : Observable
     }
 
     /// <summary>Same as `agents-messager setup`, off the window's thread (it runs `claude plugin ...`).</summary>
-    public Task SetUpAgents() => RunSetup(() => new Setup().Install([]));
+    public Task SetUpAgents() => RunSetup(uninstall: false);
 
     /// <summary>Same as `agents-messager setup uninstall`.</summary>
-    public Task RemoveAgents() => RunSetup(() => new Setup().Uninstall([]));
+    public Task RemoveAgents() => RunSetup(uninstall: true);
 
-    private async Task RunSetup(Func<(string Text, bool Ok)> work)
+    private async Task RunSetup(bool uninstall)
     {
+        if (SettingUp) return;
         SettingUp = true;
         try
         {
-            var r = await Task.Run(work);
+            var r = await Task.Run(() => AutoSetup.RunManual(new Setup(), [], uninstall, Home));
             SetupOutput = r.Text + (r.Ok ? "" : "\nSome steps failed.");
+            SetupFailed = !r.Ok;
+            if (r.Ok) SetupRemoved = false;
         }
-        catch (Exception e) { SetupOutput = Shown.ErrorText(e); }  // the buttons must come back
-        SettingUp = false;
+        catch (Exception e)
+        {
+            SetupOutput = Shown.ErrorText(e);
+            SetupFailed = true;
+        }
+        finally { SettingUp = false; }
     }
 
     /// <summary>
@@ -932,6 +953,7 @@ public sealed class SettingsModel : Observable
     /// </summary>
     public async Task RunAutoSetup(bool existingInstall)
     {
+        if (SettingUp) return;
         SettingUp = true;
         try
         {

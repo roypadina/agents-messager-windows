@@ -95,7 +95,7 @@ internal static class Files
     }
 
     // A hard link publishes the complete file without replacing a concurrent creator on Unix.
-    public static bool WriteAtomic(ReadOnlySpan<byte> data, string path, bool exclusive = false)
+    public static bool WriteAtomic(ReadOnlySpan<byte> data, string path, bool exclusive = false, bool createFolder = true)
     {
         string tmp;
         FileStream stream;
@@ -104,7 +104,7 @@ internal static class Files
             path = Path.GetFullPath(path);
             Home.Guard(path);
             var dir = Path.GetDirectoryName(path) ?? throw new AMError($"cannot create {path}");
-            SecureFolderCore(dir, checkExisting: false);
+            if (createFolder) SecureFolderCore(dir, checkExisting: false);
             tmp = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
             stream = OpenPrivate(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         }

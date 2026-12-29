@@ -152,15 +152,18 @@ public sealed class AutoSetupTests : IDisposable
     public void InterruptedRefreshRunsOnBothVersions(string next)
     {
         Auto("1.0").Run();
+        AutoSetup.NoteUninstall(AppHome);
         Assert.IsType<AutoSetup.Outcome.Refreshed>(Auto("1.1").Run());
         var during = Read(StateFile + ".during")!;
         Assert.NotEqual(Read(StateFile), during);
         File.WriteAllText(StateFile, during);
+        Assert.True(AutoSetup.NeedsSetup(AppHome));
 
         var before = Calls().Length;
         Assert.True(Assert.IsType<AutoSetup.Outcome.Refreshed>(Auto(next).Run()).Ok);
         Assert.Contains("plugin update agents-messager@agents-messager --scope user", Calls()[before..]);
         Assert.IsType<AutoSetup.Outcome.Nothing>(Auto(next).Run());
+        Assert.True(AutoSetup.NeedsSetup(AppHome));
     }
 
     [Fact]
