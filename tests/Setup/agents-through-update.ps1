@@ -151,6 +151,20 @@ function Read-Chats($Agent) {
     $text
 }
 
+# The program's own file is gone by now. Sending a file needs parts of .NET that no earlier step used.
+function Check-FirstUseOfATool {
+    $file = Join-Path $Out 'first use.txt'
+    Set-Content -LiteralPath $file 'made-up text'
+    foreach ($agent in $agents.Values | Where-Object { $_.Chats }) {
+        $agent.Request++
+        $call = @{ jsonrpc = '2.0'; id = $agent.Request; method = 'tools/call'
+            params = @{ name = 'send_file'; arguments = @{ chat_id = 'AAAA-BBBB-CCCC-DDDD'; paths = @($file) } } }
+        $agent.Host.StandardInput.WriteLine(($call | ConvertTo-Json -Depth 8 -Compress))
+        $reply = $agent.Host.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromSeconds(25)).GetAwaiter().GetResult()
+        Assert-That ($reply -and $reply.Contains('no such chat: AAAA')) "$($agent.Name) could not use a new tool after the update: $reply"
+    }
+}
+
 function Assert-AgentsAlive {
     foreach ($agent in $agents.Values) {
         $detail = if ($agent.Host.HasExited) { $agent.Errors.GetAwaiter().GetResult().Trim() } else { 'parent is alive' }
@@ -425,6 +439,7 @@ $steps = [ordered]@{
         Invoke-AgentUpdate '1.0.1' 0
         Wait-App '1.0.1'
         Check-Agents
+        Check-FirstUseOfATool
         Check-Install '1.0.1'
         Check-Claude '1.0.1'
         Check-Data
