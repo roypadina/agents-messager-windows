@@ -3,6 +3,7 @@
 #define AppFolder "Agents Messager"
 #define SetupName "AgentsMessager"
 #define AppExe "Agents Messager.exe"
+#define AppIcon "src\App\Resources\AppIcon.ico"
 #define AppId "{B45B84EC-75DB-4E57-8330-C2AD7540847F}"
 #define Publisher "Roy Padina"
 #define RepoUrl "https://github.com/roypadina/agents-messager-windows"
