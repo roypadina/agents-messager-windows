@@ -77,4 +77,34 @@ public sealed class SocketTests
         server.Stop();
         Assert.Throws<AgentSocketError.NotRunning>(() => AgentSocketClient.Connect(path));
     }
+
+    // An update closes the app while agents call it: each call gets its answer or an error that says what happened.
+    [Fact]
+    public async Task ACallWhileTheAppClosesGetsAnAnswerOrWords()
+    {
+        using var dirs = new TestDirs();
+        var odd = new Recorder();
+        for (var round = 0; round < 60; round++)
+        {
+            var path = Path.Combine(dirs.New(), "s.sock");
+            var server = new AgentSocketServer(path, (_, line) => Task.FromResult(line));
+            var callers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+            {
+                while (true)
+                {
+                    try { AgentSocketClient.Call(path, new JsonObject { ["n"] = 1 }); }
+                    catch (AgentSocketError.NotRunning) { return; }
+                    catch (Exception e)
+                    {
+                        if (e is not AgentSocketError.Io || string.IsNullOrWhiteSpace(e.Message))
+                            odd.Add($"{e.GetType()}: '{e.Message}' {e.StackTrace}");
+                    }
+                }
+            }, TestContext.Current.CancellationToken)).ToArray();
+            await Task.Delay(round % 20, TestContext.Current.CancellationToken);
+            server.Stop();
+            await Task.WhenAll(callers).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        }
+        Assert.True(odd.All.Length == 0, string.Join("\n", odd.All.Distinct().Take(5)));
+    }
 }

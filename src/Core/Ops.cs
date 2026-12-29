@@ -273,7 +273,7 @@ public static partial class Ops
         catch (OpUsage e) { return Fail("agents-messager: " + e.Text, 2); }
         catch (ChatClosed e) { return Fail(e.Notice, 5); }
         catch (ApprovalWait e) { return Fail(e.Notice, 6); }
-        catch (AMError e) { return Fail("agents-messager: " + Text.Prefix(TrustFrame.Clean(e.Description), 300), 1); }
+        catch (AMError e) { return Fail("agents-messager: " + Text.Prefix(TrustFrame.Clean(AMError.Words(e)), 300), 1); }
         catch { return Fail("agents-messager: the request failed.", 1); }
     }
 

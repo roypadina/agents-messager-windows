@@ -187,7 +187,7 @@ public static partial class CLI
         if (op.Args.Any(a => a.Kind == OpArgKind.Paths))  // this process reads the files, with what it may read; the app gets copies
         {
             try { values = FileStage.CopyAll(values, cwd, HomeOf(env, io)); }
-            catch (Exception e) { return Fail($"agents-messager: {e.Message}", 1, g.Json, io); }
+            catch (Exception e) { return Fail($"agents-messager: {AMError.Words(e)}", 1, g.Json, io); }
         }
         var request = new JsonObject
         {
@@ -206,7 +206,7 @@ public static partial class CLI
         }
         catch (Exception e)
         {
-            return Fail($"agents-messager: {e.Message}", 1, g.Json, io);
+            return Fail($"agents-messager: {AMError.Words(e)}", 1, g.Json, io);
         }
         if (SocketJson.Bool(reply["ok"]) != true)
             FileStage.Discard(values, HomeOf(env, io));  // not understood; after an answer of the op the app has tidied up
@@ -317,7 +317,7 @@ public static partial class CLI
         }
         catch (Exception e)
         {
-            return gone.Value ? FinishWait(g, io, null) : Fail($"agents-messager: {e.Message}", 1, g.Json, io);
+            return gone.Value ? FinishWait(g, io, null) : Fail($"agents-messager: {AMError.Words(e)}", 1, g.Json, io);
         }
     }
 

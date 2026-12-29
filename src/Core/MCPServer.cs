@@ -218,7 +218,7 @@ public sealed class MCPServer
         if (Ops.ByTool.GetValueOrDefault(name)?.Args.Any(a => a.Kind == OpArgKind.Paths) == true)  // this process reads the files, with what it may read; the app gets copies
         {
             try { args = FileStage.CopyAll(args, Cwd, home); }
-            catch (Exception e) { return ($"agents-messager: {e.Message}", true); }
+            catch (Exception e) { return ($"agents-messager: {AMError.Words(e)}", true); }
         }
         var failure = "agents-messager: the request failed.";
         // One reconnect. As in the Swift client, a send whose answer was lost could be repeated.
@@ -243,7 +243,7 @@ public sealed class MCPServer
             catch (Exception e)
             {
                 Drop();
-                failure = "agents-messager: " + e.Message;
+                failure = "agents-messager: " + AMError.Words(e);
             }
         }
         return (failure, true);
