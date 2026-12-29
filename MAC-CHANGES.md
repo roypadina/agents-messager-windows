@@ -13,4 +13,4 @@ pin `external/agents-messager` has passed one. States: `to do`, `done` and the c
 | Waking an idle Codex that was installed with npm | – | 2026-12-28 | to do |
 | A history that cannot be read stops the start | `367f1be` | 2026-12-29 | done `5020dde` |
 | Version numbers and release texts of 0.6.1 | `f0cf36c` | 2026-12-29 | not for Windows: only the Mac app's version, texts and pictures |
-| A typed report (bug or feature request) is back after a quit, an update or a crash | `6abca9e` | 2026-12-29 | no answer yet |
+| A typed report (bug or feature request) is back after a quit, an update or a crash | `6abca9e` | 2026-12-29 | done `2349ce9` |
