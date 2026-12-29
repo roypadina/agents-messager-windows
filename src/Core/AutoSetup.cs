@@ -119,9 +119,7 @@ public sealed class AutoSetup
     {
         if (Directory.Exists(Path.GetDirectoryName(Setup.CodexConfig))) return true;
         if (!Setup.Windows) return Setup.SearchDirs().Any(d => Setup.IsExecutable(d + "/codex"));
-        var path = Setup.Env.TryGetValue("PATH", out var p) ? p : "";
-        return path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Any(d => new[] { "codex.exe", "codex.cmd", "codex.ps1" }.Any(n => File.Exists(Path.Combine(d, n))));
+        return Setup.WindowsPrograms().HasCodex();
     }
 
     /// <summary>Blocking (it runs `claude plugin ...`): call it off the UI thread. Never throws; a failure is in the outcome and the state file.</summary>
@@ -143,21 +141,24 @@ public sealed class AutoSetup
     {
         if (Setup.TemporaryCopy) return new Outcome.Refused(Setup.Install([]).Text);  // Setup's own message: move the app, open it again
         // A script-only claude runs the part too: it fails and says what to run by hand.
-        var hasClaude = Setup.ClaudeBinary() is not null || Setup.ClaudeScript() is not null;
+        var claude = Setup.FindClaude();
         var hasCodex = CodexPresent();
         List<string> lines = ["Set up for you:"], failed = [];
-        void Part(Setup.Part p, string ok, string name)
+        void Report((string Text, bool Ok) r, string ok, string name)
         {
-            var r = Setup.Install([p]);
             if (r.Ok) lines.Add($"  {ok}");
             else { lines.Add($"  {name}: FAILED"); failed.Add(r.Text); }
         }
-        Part(Setup.Part.Cli, Setup.Windows
+        Report(Setup.Install([Setup.Part.Cli]), Setup.Windows
             ? "Shell: the agents-messager command (on your user PATH; open a new terminal)"
             : "Shell: the agents-messager command (linked in ~/.local/bin)", "Shell command");
-        if (hasClaude) Part(Setup.Part.Claude, "Claude Code: the Agents Messager plugin (restart open Claude Code sessions)", "Claude Code");
+        if (claude is not (null, null))
+        {
+            var r = Setup.InstallClaude(claude);
+            Report((string.Join("\n", r.Lines), r.Ok), "Claude Code: the Agents Messager plugin (restart open Claude Code sessions)", "Claude Code");
+        }
         else lines.Add($"  Claude Code: not found on {Words.ThisDevice}, skipped");
-        if (hasCodex) Part(Setup.Part.Codex, "Codex: the Agents Messager tool entry (restart open Codex sessions)", "Codex");
+        if (hasCodex) Report(Setup.Install([Setup.Part.Codex]), "Codex: the Agents Messager tool entry (restart open Codex sessions)", "Codex");
         else lines.Add($"  Codex: not found on {Words.ThisDevice}, skipped");
         if (failed.Count > 0) lines.Add(string.Join("\n", failed));
         lines.Add("To undo: Settings > Remove agent setup, or run `agents-messager setup uninstall`.");
@@ -178,9 +179,9 @@ public sealed class AutoSetup
         if (!Save(null, RefreshPending))
             return new Outcome.Refreshed(false, "Could not save setup-state.json before refreshing agent setup.");
         List<string> failures = [];
-        if (Setup.ClaudeBinary() is { } bin && Setup.PluginInstalled(bin) == true)
+        if (Setup.FindClaude().Program is { } bin && Setup.PluginInstalled(bin) == true)
         {
-            var r = Setup.RefreshClaude();
+            var r = Setup.RefreshClaude(bin);
             if (!r.Ok) failures.AddRange(r.Lines);
         }
         var cfg = "";

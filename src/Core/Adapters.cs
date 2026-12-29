@@ -179,7 +179,7 @@ public sealed class WakeAdapters
 
     public AdapterTraits? Traits(string name)
     {
-        // npm installs Codex as a script, which is never run from here: such a session counts as one that nobody can ring.
+        // An unresolved built-in program cannot wake a session.
         var builtin = Builtin.GetValueOrDefault(name);
         if (builtin is not null && OperatingSystem.IsWindows() && Binary(name: builtin.Argv[0]) is null) builtin = null;
         return (builtin ?? User.GetValueOrDefault(name))?.Traits;
@@ -199,10 +199,13 @@ public sealed class WakeAdapters
         if (OperatingSystem.IsWindows())
         {
             if (Path.IsPathFullyQualified(name))
-                return IsExe(name) && File.Exists(name) ? name : null;
+                return IsExe(name) && File.Exists(name) ? name : null; // Explicit user adapter commands.
             if (name.Length == 0 || name.Contains('/') || name.Contains('\\') || name.Contains(':')) return null;
+            var programs = new AgentPrograms(path, home: home);
+            if (name.Equals("codex", StringComparison.OrdinalIgnoreCase))
+                return programs.Codex(RuntimeInformation.OSArchitecture);
             if (Path.GetExtension(name).Length == 0) name += ".exe";
-            if (!IsExe(name)) return null;
+            return IsExe(name) ? programs.OnPath(name) : null;
         }
         else if (name.StartsWith('/'))
         {
@@ -211,8 +214,8 @@ public sealed class WakeAdapters
 
         foreach (var dir in SearchDirs(path, home))
         {
-            var candidate = Path.Combine(OperatingSystem.IsWindows() ? dir.Trim('"') : dir, name);
-            if (OperatingSystem.IsWindows() ? File.Exists(candidate) : IsUnixExecutable(candidate))
+            var candidate = Path.Combine(dir, name);
+            if (IsUnixExecutable(candidate))
                 return Path.GetFullPath(candidate);
         }
         return null;
@@ -232,7 +235,7 @@ public sealed class WakeAdapters
     {
         if (Binary() is { } bin) return (true, $"wake adapter codex-queue: codex binary {bin}");
         return (false, OperatingSystem.IsWindows()
-            ? "wake adapter codex-queue: codex.exe not found on PATH (Codex sessions cannot be woken; a codex installed with npm is a script, OpenAI's own installer brings codex.exe)"
+            ? "wake adapter codex-queue: codex.exe not found on PATH or in the npm package (use agents-messager wait for Codex sessions)"
             : "wake adapter codex-queue: codex binary not found on PATH (Codex sessions cannot be woken)");
     }
 

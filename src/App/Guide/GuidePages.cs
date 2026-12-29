@@ -23,7 +23,7 @@ internal static class GuidePages
         new()
         {
             Id = "agents", Introduced = "0.6", Title = "Set up your agents",
-            Text = "The Set up agents button in Settings adds the agents-messager command and sets up Claude Code and Codex. Then Send to agent copies a prompt that tells an agent to join a session.",
+            Text = "The Set up agents button in Settings adds the agents-messager command and sets up Claude Code and Codex, including npm installations. Then Send to agent copies a prompt that tells an agent to join a session.",
             Picture = "The Agents group in Settings next to a Send to agent prompt.",
             Art = GuideSamples.Agents
         },

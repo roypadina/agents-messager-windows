@@ -6,6 +6,11 @@ using AgentsMessager.Tests;
 
 switch (args)
 {
+    case ["local-identity", var folder]:
+        if (OperatingSystem.IsWindows())
+            Identity.Protector = new WindowsSecrets();
+        Seed.SeedIdentity(new Home(folder), "Example");
+        return 0;
     case ["seed", var folder]:
         if (OperatingSystem.IsWindows())
             Identity.Protector = new WindowsSecrets();
@@ -15,7 +20,7 @@ switch (args)
     case ["agent", var pidFile, var file, .. var command]:
         return await RunAgent(pidFile, file, command);
     default:
-        throw new ArgumentException("Expected seed <folder> or agent <pid-file> <exe> <arguments…>.");
+        throw new ArgumentException("Expected local-identity <folder>, seed <folder> or agent <pid-file> <exe> <arguments…>.");
 }
 
 static async Task<int> RunAgent(string pidFile, string file, string[] command)
@@ -93,7 +98,7 @@ sealed class Seed : EngineTestCase
         Console.WriteLine(created.ChatId);
     }
 
-    private static void SeedIdentity(Home home, string name)
+    internal static void SeedIdentity(Home home, string name)
     {
         Identity.LoadOrCreate(home, name);
         // Preserve the engine's stored DPAPI values. The installed copy may only contact loopback.

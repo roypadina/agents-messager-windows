@@ -77,19 +77,21 @@ public sealed class AgentInstructionsTests : CLITestCase
     }
 
     // The generator renders these platform phrases into the embedded Windows texts.
-    private static string WindowsText(string text) => Regex.Replace(Regex.Replace(
+    private static string WindowsText(string text) => Regex.Replace(
         text.Replace("A Mac app", $"The {Words.App}", StringComparison.Ordinal)
             .Replace("Touch ID or the Mac password", Words.Confirmation, StringComparison.Ordinal)
             .Replace("this Mac", Words.ThisDevice, StringComparison.Ordinal)
             .Replace("from the Applications folder or the Dock", "from the Start menu", StringComparison.Ordinal)
             .Replace("`export AGENTS_MESSAGER_SESSION=", "set `AGENTS_MESSAGER_SESSION` to `", StringComparison.Ordinal)
+            .Replace("Export `AGENTS_MESSAGER_WAKE=codex-queue:<your thread id>`",
+                """In PowerShell, set `$env:AGENTS_MESSAGER_WAKE = "codex-queue:<your thread id>"`""", StringComparison.Ordinal)
+            .Replace("so make one early (`status` or `whoami`).",
+                "so make one early (`status` or `whoami`). If `agents-messager doctor` says the app cannot find codex.exe, run `agents-messager wait` as a background command.", StringComparison.Ordinal)
             .Replace("from the Bash tool", "from a shell tool", StringComparison.Ordinal)
             .Replace("`mkdir -p ~/.agents/skills/agents-messager` then", "`New-Item -ItemType Directory -Force ~/.agents/skills/agents-messager` in PowerShell 7, then", StringComparison.Ordinal)
             .Replace("`agents-messager setup --cli` links `~/.local/bin/agents-messager`. Make sure `~/.local/bin` is on the PATH.", "run `agents-messager setup --cli`.", StringComparison.Ordinal)
             .Replace("~/Library/Application Support/AgentsMessager", @"%LOCALAPPDATA%\AgentsMessager", StringComparison.Ordinal),
-        "menu bar icon > Check for Updates, or `brew upgrade --cask [^`]*`", _ => Words.HowToUpdate),
-        // The built-in Codex wake does not exist on Windows yet.
-        "- Push: the app wakes your thread with [^\n]*\n- CLI only, without MCP: [^\n]*", _ => "- New messages: on Windows the app cannot wake a Codex thread yet. Run `agents-messager wait` as a background command, or read the chat when your user asks. Make one MCP tool call early (`status` or `whoami`), so the app knows this thread.");
+        "menu bar icon > Check for Updates, or `brew upgrade --cask [^`]*`", _ => Words.HowToUpdate);
 
     [Fact]
     public async Task GeneratorOutputEqualsCommittedFiles()

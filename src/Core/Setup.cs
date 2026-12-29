@@ -133,7 +133,7 @@ public sealed class Setup
         {
             var r = (p, uninstall) switch
             {
-                (Part.Claude, false) => InstallClaude(),
+                (Part.Claude, false) => InstallClaude(FindClaude()),
                 (Part.Claude, true) => UninstallClaude(),
                 (Part.Codex, false) => InstallCodex(),
                 (Part.Codex, true) => UninstallCodex(),
@@ -150,27 +150,17 @@ public sealed class Setup
 
     // MARK: Claude Code
 
-    private IEnumerable<string> PathDirs() => (Var("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-
-    /// <summary>Windows: PATH, then the native installer's folder.</summary>
-    private string? FindWindows(params string[] names) =>
-        // The Claude desktop app puts a `Claude.exe` of its own there: running it opens that app.
-        PathDirs().Where(d => !d.Replace('/', '\\').TrimEnd('\\').EndsWith(@"\Microsoft\WindowsApps", StringComparison.OrdinalIgnoreCase))
-            .Append(Path.Combine(Home, ".local", "bin"))
-            .SelectMany(d => names.Select(n => Path.Combine(d, n))).FirstOrDefault(File.Exists);
-
     internal static bool IsExecutable(string path) =>
         !OperatingSystem.IsWindows() && File.Exists(path)
         && (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 
     internal IEnumerable<string> SearchDirs() => WakeAdapters.SearchDirs(Var("PATH") ?? "", Home);
 
-    /// <summary>Only a real program is run: a .cmd or .ps1 would go through a shell.</summary>
-    internal string? ClaudeBinary() =>
-        Windows ? FindWindows("claude.exe") : SearchDirs().Select(d => d + "/claude").FirstOrDefault(IsExecutable);
+    internal (AgentProgram? Program, string? Script) FindClaude() => Windows
+        ? WindowsPrograms().Claude()
+        : (SearchDirs().Select(d => d + "/claude").FirstOrDefault(IsExecutable) is { } exe ? new(exe, []) : null, null);
 
-    /// <summary>A Windows `claude` that only exists as a script, else null.</summary>
-    internal string? ClaudeScript() => Windows && ClaudeBinary() is null ? FindWindows("claude.cmd", "claude.ps1") : null;
+    internal AgentPrograms WindowsPrograms() => new(Var("PATH") ?? "", home: Home);
 
     private string Q(string s)
     {
@@ -181,23 +171,24 @@ public sealed class Setup
     private string Command(IEnumerable<string> args) => "claude " + string.Join(" ", args.Select(Q));
 
     private ImmutableList<string> ByHand(string script, IEnumerable<string[]> commands) =>
-        [$"claude: only {script} found. Setup runs only claude.exe, not scripts. Run these yourself:",
+        [$"claude: only {script} found. Setup could not find the program behind it. Run these yourself:",
          .. commands.Select(c => "  " + Command(c))];
 
     /// <summary>
     /// Runs claude with the caller's env (off Windows with PATH widened like WakeAdapters: an app launch has only /usr/bin:/bin).
     /// Output merged; a start failure is exit -1.
     /// </summary>
-    private (int Code, string Out) Claude(string bin, params string[] args) => Claude(bin, args, includeErrors: true);
+    private (int Code, string Out) Claude(AgentProgram bin, params string[] args) => Claude(bin, args, includeErrors: true);
 
-    private (int Code, string Out) Claude(string bin, string[] args, bool includeErrors)
+    private (int Code, string Out) Claude(AgentProgram bin, string[] args, bool includeErrors)
     {
-        var info = new ProcessStartInfo(bin)
+        var info = new ProcessStartInfo(bin.Executable)
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
+        foreach (var a in bin.Prefix) info.ArgumentList.Add(a);
         foreach (var a in args) info.ArgumentList.Add(a);
         info.Environment.Clear();
         foreach (var (k, v) in Env) info.Environment[k] = v;
@@ -225,7 +216,7 @@ public sealed class Setup
     }
 
     /// <summary>Windows hooks use `command` + `args`: null when this claude can run them, else why not.</summary>
-    private string? TooOld(string bin)
+    private string? TooOld(AgentProgram bin)
     {
         if (!Windows) return null;
         var r = Claude(bin, "--version");
@@ -234,7 +225,7 @@ public sealed class Setup
         return $"update Claude Code to {MinClaude} or newer, then run setup again";
     }
 
-    internal bool? PluginInstalled(string bin)
+    internal bool? PluginInstalled(AgentProgram bin)
     {
         var r = Claude(bin, "plugin", "list");
         return r.Code == 0 ? r.Out.Contains(PluginId, StringComparison.Ordinal) : null;
@@ -242,7 +233,7 @@ public sealed class Setup
 
     private string Failed(string[] c, (int Code, string Out) r) => $"{Command(c)}: FAILED (exit {r.Code}) {r.Out.Trim()}";
 
-    private (bool Ok, ImmutableList<string> Lines) InstallClaude()
+    internal (bool Ok, ImmutableList<string> Lines) InstallClaude((AgentProgram? Program, string? Script) claude)
     {
         if (Marketplace is not { } m)
             return Result(false, Windows
@@ -250,8 +241,8 @@ public sealed class Setup
                 : "claude: plugin folder not found (neither inside an .app nor in the repo): nothing to install");
         string[][] cmds = [["plugin", "marketplace", "add", m], ["plugin", "install", PluginId, "--scope", "user"]];
         if (DryRun) return Result(true, ["claude: (skipped when already installed)", .. cmds.Select(c => "  " + Command(c))]);
-        if (ClaudeScript() is { } script) return (false, ByHand(script, cmds));
-        if (ClaudeBinary() is not { } bin)
+        if (claude.Script is { } script) return (false, ByHand(script, cmds));
+        if (claude.Program is not { } bin)
             return Result(true, "claude: not found, skipped (install Claude Code, then run `agents-messager setup --claude`)");
         if (TooOld(bin) is { } why) return Result(false, "claude: " + why);
         if (PluginInstalled(bin) == true) return Result(true, $"claude: plugin {PluginId} already installed, skipped");
@@ -270,9 +261,9 @@ public sealed class Setup
     /// Code records and loads the new version. All three commands exit 0 when there is nothing to do. Never installs: the caller
     /// checked it is there.
     /// </summary>
-    internal (bool Ok, ImmutableList<string> Lines) RefreshClaude()
+    internal (bool Ok, ImmutableList<string> Lines) RefreshClaude(AgentProgram bin)
     {
-        if (ClaudeBinary() is not { } bin || Marketplace is not { } m) return Result(true);
+        if (Marketplace is not { } m) return Result(true);
         if (TooOld(bin) is { } why) return Result(false, "claude: " + why);
         List<string> lines = [];
         var ok = true;
@@ -285,7 +276,7 @@ public sealed class Setup
         return Result(ok, lines);
     }
 
-    private bool? OwnMarketplace(string bin)
+    private bool? OwnMarketplace(AgentProgram bin)
     {
         var result = Claude(bin, ["plugin", "marketplace", "list", "--json"], includeErrors: false);
         if (result.Code != 0) return null;
@@ -312,8 +303,9 @@ public sealed class Setup
     {
         string[][] cmds = [["plugin", "uninstall", PluginId], ["plugin", "marketplace", "remove", "agents-messager"]];
         if (DryRun) return Result(true, ["claude: (skipped when not installed)", .. cmds.Select(c => "  " + Command(c))]);
-        if (ClaudeScript() is { } script) return (ownCopyOnly, ByHand(script, cmds));  // no executable for automatic cleanup
-        if (ClaudeBinary() is not { } bin) return Result(true, "claude: not found, skipped");
+        var claude = FindClaude();
+        if (claude.Script is { } script) return (ownCopyOnly, ByHand(script, cmds));  // no executable for automatic cleanup
+        if (claude.Program is not { } bin) return Result(true, "claude: not found, skipped");
         var own = ownCopyOnly ? OwnMarketplace(bin) : null;
         if (own == false) return Result(true, "claude: another copy's marketplace, skipped");
         List<string> lines = [];
@@ -503,7 +495,7 @@ public sealed class Setup
     private ImmutableList<string> PathNote()
     {
         var dir = Path.GetDirectoryName(Link)!;
-        return PathDirs().Contains(dir) ? [$"cli: {dir} is on PATH"]
+        return (Var("PATH") ?? "").Split(Path.PathSeparator).Contains(dir) ? [$"cli: {dir} is on PATH"]
             : [$"cli: {dir} is NOT on PATH. Add to ~/.zshrc: export PATH=\"$HOME/.local/bin:$PATH\""];
     }
 
@@ -552,18 +544,19 @@ public sealed class Setup
     public ImmutableList<(bool Ok, string Text)> Status()
     {
         var r = ImmutableList.CreateBuilder<(bool, string)>();
-        if (ClaudeBinary() is { } bin)
+        var claude = FindClaude();
+        if (claude.Program is { } bin)
         {
             if (TooOld(bin) is { } why) r.Add((false, "claude plugin: " + why));
             else
                 r.Add(PluginInstalled(bin) switch
                 {
-                    true => (true, $"claude plugin: {PluginId} installed"),
+                    true => (true, $"claude plugin: {PluginId} installed ({string.Join(" ", new[] { bin.Executable }.Concat(bin.Prefix).Select(Q))})"),
                     false => (false, "claude plugin: not installed (run `agents-messager setup --claude`)"),
                     _ => (false, "claude plugin: `claude plugin list` failed"),
                 });
         }
-        else if (ClaudeScript() is { } script) r.Add((false, $"claude plugin: not checked, only {script} found (see `claude plugin list`)"));
+        else if (claude.Script is { } script) r.Add((false, $"claude plugin: not checked, only {script} found (see `claude plugin list`)"));
         else r.Add((false, "claude plugin: claude not found on PATH"));
 
         var cfg = "";

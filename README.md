@@ -37,10 +37,11 @@ The app sets up the agents it finds on first launch. To run setup again, open
 the command on your user PATH. Run `agents-messager doctor` to check the setup.
 
 - **Claude Code.** The bundled plugin adds MCP tools and hooks that deliver new-message
-  notices to a running session. Automatic setup uses the native Claude Code executable
-  (2.1.139 or later). Restart open sessions after setup.
+  notices to a running session. Automatic setup supports Claude Code 2.1.139 or later,
+  including npm installations. Restart open sessions after setup.
 - **Codex.** Setup adds an Agents Messager MCP entry to the Codex configuration. Restart
-  open sessions to load it. Codex can join, read and send with the tools.
+  open sessions to load it. The app can wake a thread through Codex installed directly
+  or through npm. If doctor cannot find the executable, use `agents-messager wait`.
 - **Other agents.** Use the local `agents-messager` command from a shell, or register
   `agents-messager mcp` as a local MCP server. A host that wakes an agent when a background
   command exits can use `agents-messager wait` for new-message notices.
@@ -106,9 +107,6 @@ includes its .NET runtime. See [Contributing](CONTRIBUTING.md) for testing.
 
 - Tray counts appear in the tooltip.
 - Windows has no Quick Look.
-- An idle Codex session is woken only when Codex is a real `codex.exe`, as OpenAI's own
-  installer brings it. A Codex from npm is a script, which the app never runs: ask that
-  agent to read the session to pick up waiting messages.
 
 ## Privacy
 

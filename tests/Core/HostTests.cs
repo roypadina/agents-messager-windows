@@ -290,14 +290,18 @@ public sealed partial class HostTests : EngineTestCase
 [Collection(ProcessState.Name)]
 public sealed class WakeAdapterTests : EngineTestCase
 {
-    [Fact]
-    public async Task RunsQueueWithArgvAndMinimalEnv()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunsQueueWithArgvAndMinimalEnv(bool npm)
     {
+        Assert.SkipWhen(npm && !OperatingSystem.IsWindows(), "npm wake uses a Windows executable");
         var dir = Dirs.New("am-codex");
-        var argv = Path.Combine(dir, "argv.txt");
-        var envOut = Path.Combine(dir, "env.txt");
+        var binaryDir = npm ? MakeNpmCodexLayout(dir) : dir;
+        var argv = Path.Combine(binaryDir, "argv.txt");
+        var envOut = Path.Combine(binaryDir, "env.txt");
         var home = Path.Combine(dir, "nonexistent-home");
-        await FakeCodex(dir, sleep: false);
+        await FakeCodex(binaryDir, sleep: false);
 
         var old = Environment.GetEnvironmentVariable("AM_TEST_SECRET");
         Environment.SetEnvironmentVariable("AM_TEST_SECRET", "leak");
@@ -315,6 +319,25 @@ public sealed class WakeAdapterTests : EngineTestCase
             Assert.Contains(logs.All, line => line.Contains("exit 0"));
         }
         finally { Environment.SetEnvironmentVariable("AM_TEST_SECRET", old); }
+    }
+
+    private static string MakeNpmCodexLayout(string prefix)
+    {
+        var package = Path.Combine(prefix, "node_modules", "@openai", "codex");
+        var (platform, triple) = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture switch
+        {
+            System.Runtime.InteropServices.Architecture.X64 => ("codex-win32-x64", "x86_64-pc-windows-msvc"),
+            System.Runtime.InteropServices.Architecture.Arm64 => ("codex-win32-arm64", "aarch64-pc-windows-msvc"),
+            _ => throw new PlatformNotSupportedException()
+        };
+        var target = Path.Combine(package, "node_modules", "@openai", platform);
+        var bin = Path.Combine(target, "vendor", triple, "bin");
+        Directory.CreateDirectory(bin);
+        const string manifest = """{"name":"@openai/codex","bin":{"codex":"bin/codex.js"}}""";
+        File.WriteAllText(Path.Combine(prefix, "codex.cmd"), "exit /b 99");
+        File.WriteAllText(Path.Combine(package, "package.json"), manifest);
+        File.WriteAllText(Path.Combine(target, "package.json"), manifest);
+        return bin;
     }
 
     [Fact]

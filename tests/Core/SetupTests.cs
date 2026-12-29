@@ -468,7 +468,10 @@ public sealed class SetupTests : IDisposable
     private void WinClaude(string path) => FakeClaude(path, """
         echo "$*" >> "$FAKE_LOG"
         [ "$1" = "--version" ] && echo "$FAKE_VERSION"
-        [ "$1 $2" = "plugin list" ] && cat "$FAKE_STATE" 2>/dev/null
+        if [ "$1 $2" = "plugin list" ] && [ -f "$FAKE_STATE" ]; then
+            read -r installed < "$FAKE_STATE"
+            echo "$installed"
+        fi
         [ "$1 $2" = "plugin install" ] && echo "agents-messager@agents-messager  enabled" > "$FAKE_STATE"
         exit 0
         """);
@@ -546,7 +549,7 @@ public sealed class SetupTests : IDisposable
         Directory.CreateDirectory(alias);
         File.WriteAllText(Path.Combine(alias, "claude.exe"), "");
         var setup = new Setup(new Dictionary<string, string> { ["PATH"] = alias, ["USERPROFILE"] = Home }, Exe, Install, false) { UserPath = userPath };
-        Assert.Null(setup.ClaudeBinary());
+        Assert.Null(setup.FindClaude().Program);
     }
 
     [Fact]
@@ -559,6 +562,38 @@ public sealed class SetupTests : IDisposable
         Assert.Contains("claude plugin install agents-messager@agents-messager --scope user", r.Text);
         Assert.Contains("claude.cmd", Win().Status()[0].Text);
         Assert.Empty(Calls());
+    }
+
+    [Theory]
+    [InlineData("claude.exe")]
+    [InlineData("claude.js")]
+    public void NpmClaudeIsUsedForFirstRunRefreshDoctorAndUninstall(string entry)
+    {
+        UnixOnly();
+        var prefix = Path.Combine(root, "winbin");
+        var package = Path.Combine(prefix, "node_modules", "@anthropic-ai", "claude-code");
+        var program = Path.Combine(package, "bin", entry);
+        Write("exit 99", Path.Combine(prefix, "claude.cmd"));
+        Write($$$"""{"name":"@anthropic-ai/claude-code","bin":{"claude":"bin/{{{entry}}}"}}""",
+            Path.Combine(package, "package.json"));
+        WinClaude(program);
+        if (entry.EndsWith(".js", StringComparison.Ordinal))
+            FakeClaude(Path.Combine(prefix, "node.exe"), """
+                program="$1"
+                shift
+                exec "$program" "$@"
+                """);
+
+        var setup = Win();
+        var home = new Home(Path.Combine(root, "app"));
+        Assert.True(Assert.IsType<AutoSetup.Outcome.FirstRun>(new AutoSetup("1.0", false, setup, home).Run()).Ok);
+        Assert.True(Assert.IsType<AutoSetup.Outcome.Refreshed>(new AutoSetup("2.0", false, setup, home).Run()).Ok);
+        Assert.True(setup.Status()[0].Ok);
+        Assert.True(setup.Uninstall([Setup.Part.Claude]).Ok);
+        Assert.Equal(["--version", "plugin list", $"plugin marketplace add {Install}", $"plugin install {Setup.PluginId} --scope user",
+            "plugin list", "--version", $"plugin marketplace add {Install}", "plugin marketplace update agents-messager",
+            $"plugin update {Setup.PluginId} --scope user", "--version", "plugin list", "plugin list",
+            $"plugin uninstall {Setup.PluginId}", "plugin marketplace remove agents-messager"], Calls());
     }
 
     [Fact]

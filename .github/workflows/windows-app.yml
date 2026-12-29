@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   windows:
-    uses: roypadina/PadinaDesignSystem/.github/workflows/windows-app.yml@cb6aba7ce730d89f01d5c9a2c2503f34fb4ad84c
+    uses: roypadina/PadinaDesignSystem/.github/workflows/windows-app.yml@4ef1147ab150c2e7f5a583234ef9d7eb4da1f54f
     with:
       tests: ./tests/Setup/setup-tests.ps1
       publish: ./publish.ps1

@@ -12,6 +12,8 @@ tests/App/bin/Debug/net10.0/AgentsMessager.App.Tests.exe --no-progress
 tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/AgentsMessager.Windows.Tests.exe --no-progress
 ```
 
+On a Windows CI runner, `tests/Agents/agents.ps1` checks npm agent setup and CLI calls from four shells.
+
 Installation and updates use the shared [Windows kit](external/PadinaDesignSystem/windows/KIT.md).
 Keep the installed app folder and the CLI path in it stable. The running app may close
 during an update. The MCP server, hook waiter and CLI waiter must survive and reconnect,

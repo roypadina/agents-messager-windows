@@ -14,3 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Connect Claude Code and Codex or use the command line with other agents.
 - Install for your Windows account and check for updates from the tray. Running agent commands reconnect after an update.
 - Get started with the in-app guide, and send bug reports or feature requests from the app. A report you typed and did not send is back after a quit, an update or a crash.
+
+### Fixed
+
+- Set up the Claude Code plugin and wake Codex threads when the agents were installed through npm.

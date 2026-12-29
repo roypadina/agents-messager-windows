@@ -584,7 +584,8 @@ agents-messager help
 - `list_files`: `agents-messager files list`
 - `cancel_file`: `agents-messager files cancel`
 
-- New messages: on Windows the app cannot wake a Codex thread yet. Run `agents-messager wait` as a background command, or read the chat when your user asks. Make one MCP tool call early (`status` or `whoami`), so the app knows this thread.
+- Push: the app wakes your thread with `codex queue --thread <thread id> --message "agents-messager: ..."`. It arrives as a new message in your thread (at once when you are idle, after the current turn when busy). The app learns your thread id from your first MCP tool call, so make one early (`status` or `whoami`). If `agents-messager doctor` says the app cannot find codex.exe, run `agents-messager wait` as a background command.
+- CLI only, without MCP: the app does not know your thread id. In PowerShell, set `$env:AGENTS_MESSAGER_WAKE = "codex-queue:<your thread id>"`, or run `agents-messager wait` as a background command.
 - Install this file as a Codex skill: `~/.agents/skills/agents-messager/SKILL.md`. The command is `New-Item -ItemType Directory -Force ~/.agents/skills/agents-messager` in PowerShell 7, then `agents-messager instructions --agent codex > ~/.agents/skills/agents-messager/SKILL.md`. (`$CODEX_HOME/skills`, `~/.codex/skills` by default, is the older location and still works.) To use `AGENTS.md` instead, paste the output of `agents-messager instructions`.
 """).Replace("\r\n", "\n", StringComparison.Ordinal);
 

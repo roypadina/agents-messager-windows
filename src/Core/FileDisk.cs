@@ -221,17 +221,19 @@ internal static class FileDisk
     }
 
     /// <summary>As the system names an open file (`/private/tmp`, no short names, no `subst` drives).</summary>
-    internal static string Real(string path)
+    internal static string Real(string path) => TryReal(path) ?? path;
+
+    internal static string? TryReal(string path)
     {
         if (path.Length == 0 || path.Contains('\0'))
-            return path;
+            return null;
         if (OperatingSystem.IsWindows())
         {
             using var h = Files.CreateFile(path, 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
-            return (h.IsInvalid ? null : FinalPath(h)) ?? path;
+            return h.IsInvalid ? null : FinalPath(h);
         }
         var buffer = new byte[4096];  // PATH_MAX is less
-        return RealPath(path, buffer) == 0 ? path : Encoding.UTF8.GetString(buffer.AsSpan(0, buffer.AsSpan().IndexOf((byte)0)));
+        return RealPath(path, buffer) == 0 ? null : Encoding.UTF8.GetString(buffer.AsSpan(0, buffer.AsSpan().IndexOf((byte)0)));
     }
 
     [SupportedOSPlatform("windows")]
