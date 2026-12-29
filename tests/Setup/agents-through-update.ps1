@@ -269,7 +269,14 @@ function Invoke-AgentUpdate([string]$Version, [int]$ExpectedExit) {
         if ($now -ge $sampleAt) {
             $sampleAt = $now + 1000
             if (-not $missing) {
-                try { $result = Invoke-Cli @('status', '--session', 'setup-probe') }
+                try {
+                    $result = Invoke-Cli @('status', '--session', 'setup-probe')
+                    # Or just after CreateProcess, before .NET has found its own file.
+                    if ($result.Error.StartsWith('Failed to resolve full path of the current executable [')) {
+                        $missing = $true
+                        if ($missingSince -lt 0) { $missingSince = $now }
+                    }
+                }
                 catch {
                     # The move may land between File.Exists and CreateProcess.
                     if ($_.Exception.InnerException.NativeErrorCode -notin 2, 3) { throw }
