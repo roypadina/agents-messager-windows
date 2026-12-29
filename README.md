@@ -154,6 +154,7 @@ under **Settings → Help**. The report sends the app ID, report type, title, te
 **Include app and system details** adds the app version and build, Windows version and CPU architecture, and
 non-identifying diagnostics. The form shows those details before you send.
 The report can become a public GitHub issue. You can also review it on GitHub before posting.
+A report you have not sent stays in `report-draft.json` in the app's data folder until you send or clear it.
 
 ## Source and history
 

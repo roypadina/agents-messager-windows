@@ -51,6 +51,7 @@ internal sealed class KitParts : IDisposable
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
         Cards = new(App, store, Usage, new("https://ko-fi.com/roypadina"), Build, () => UsageFacts.Diagnostics(model.Counts),
             supporterNote: SupporterNote);
+        Cards.Report.KeepDraft();
         isCalm = () => model.Card is null && !showsPopup() &&
             SupportMoment.Calm(model.NeedsYou, model.Counts, model.Chats, model.Compat, DateTimeOffset.UtcNow);
         if (store.Node(Counted) is { } saved)
