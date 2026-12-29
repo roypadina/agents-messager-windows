@@ -403,6 +403,8 @@ $steps = [ordered]@{
             $lock.Dispose()
         }
         Assert-That (-not $oldApp.HasExited) 'Cleanup quit the running app.'
+        $why = Get-Content -LiteralPath (Join-Path $data 'uninstall-problem.txt') -Raw
+        Assert-That ($why.Contains('could not remove the Codex entry')) "The note for the user says: $why"
         Check-Install '1.0.0'
         Check-Claude '1.0.0'
         $links = 'HKCU:\Software\Classes\agents-messager\shell\open\command'

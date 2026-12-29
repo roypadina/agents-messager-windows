@@ -9,6 +9,7 @@ namespace AgentsMessager.App;
 internal static class Cleanup
 {
     internal const string ClaudeWorker = "--cleanup-claude";
+    private const string CodexPart = "the Codex entry";
 
     private static Setup InstallSetup(string exe)
     {
@@ -18,14 +19,14 @@ internal static class Cleanup
 
     internal static int Run(string exe, string title)
     {
-        var part = "the Codex entry";
+        var part = CodexPart;
         try
         {
             // Setup has already waited for the app to quit. Codex can be locked: handle it first.
             var setup = InstallSetup(exe);
-            if (!setup.UninstallCodex(ownCopyOnly: true).Ok) return Failed(part);
+            if (!setup.UninstallCodex(ownCopyOnly: true).Ok) return Stopped(part);
             part = "the PATH entry";
-            if (!setup.Uninstall([Setup.Part.Cli]).Ok) return Failed(part);
+            if (!setup.Uninstall([Setup.Part.Cli]).Ok) return Stopped(part);
             part = "invite links";
             LinkHandler.Unregister(exe);
             part = "start at sign-in";
@@ -36,8 +37,20 @@ internal static class Cleanup
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or AMError)
         {
-            return Failed(part, e);
+            return Stopped(part, e);
         }
+    }
+
+    // The uninstaller shows this file to the user.
+    private static int Stopped(string part, Exception? error = null)
+    {
+        var help = part == CodexPart ? "Close Codex and any editor that has its config.toml open, then try again." : "Close other programs, then try again.";
+        try { File.WriteAllText(Home.Current.File("uninstall-problem.txt"), $"Agents Messager could not remove {part}.\n{help}\n"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or AMError)
+        {
+            Trace.TraceWarning($"No note about the failed uninstall: {e.GetType().Name}");
+        }
+        return Failed(part, error);
     }
 
     private static int Failed(string part, Exception? error = null)

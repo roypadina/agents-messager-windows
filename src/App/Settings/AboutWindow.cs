@@ -28,7 +28,7 @@ internal sealed class AboutWindow : PDWindow
         PDFlow Row(params UIElement[] buttons) => new PDFlow(7, buttons) { HorizontalAlignment = HorizontalAlignment.Center };
 
         return V(14,
-            V(4, new Image { Source = AppIcon.Picture(), Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center },
+            V(4, new Image { Source = AppIcon.Picture(), Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center }.Smooth(),
                 Center("Agents Messager", PDFont.Sentence).Heading(1),
                 Center($"Version {app.Version} ({KitParts.Build})", PDFont.Meta, PDColor.SecondaryInk),
                 Row(new PDButton("Check for Updates…", check, "Look for a newer version"))),

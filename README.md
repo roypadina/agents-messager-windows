@@ -132,7 +132,7 @@ includes its .NET runtime. See [Contributing](CONTRIBUTING.md) for testing.
 
 In builds with usage reporting, you can change your choice in Setup or under
 **Settings → Usage Data → Share anonymous usage data**. The first report is sent
-after 24 hours, at most once per UTC day. Choose **Show the last report** to see
+after 24 hours, at most once per UTC day. Choose **Show** next to **Last report** to see
 the exact JSON sent. Turning usage data off deletes the random ID and pending counts.
 
 The report contains the app ID, version and build, a random
