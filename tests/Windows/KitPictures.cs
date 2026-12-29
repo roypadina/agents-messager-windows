@@ -24,7 +24,7 @@ public sealed class KitPictures
         WpfHost.Save("kit-settings", () => Settings(model), 540, 1800, explicitLightSuffix: true);
         WpfHost.Save("kit-settings-usage-data", () => Settings(model, hasEndpoint: true), 540, 2000, explicitLightSuffix: true);
         WpfHost.Save("kit-about", () => AboutWindow.Build(app, Nothing, Nothing, Nothing, _ => { }, _ => { }),
-            430, 0, explicitLightSuffix: true);
+            450, 0, explicitLightSuffix: true);
         WpfHost.Save("kit-form-bug", () => Form(app, feature: false), 540, 0, explicitLightSuffix: true);
         WpfHost.Save("kit-form-feature", () => Form(app, feature: true), 540, 0, explicitLightSuffix: true);
         WpfHost.Save("kit-feedback-card", () => Render(typeof(ContactCards), "Feedback", null, app, (Action<FeedbackAnswer>)(_ => { }), 2),
