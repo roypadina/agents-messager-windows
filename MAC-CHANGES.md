@@ -1,0 +1,14 @@
+# Changes in the Mac app, and what happens with them here
+
+One line for each change in the [Mac app](https://github.com/roypadina/agents-messager) since the first Windows version, and for each known gap.
+The maintainer decides which changes come to Windows. The Twin workflow lists the changes that have no answer, and is red when the
+pin `external/agents-messager` has passed one. States: `to do`, `done` and the commit here, `not for Windows:` and the reason, `no answer yet`.
+
+| What | Mac | Date | State |
+|---|---|---|---|
+| Pairing shows its full sheet at once; Windows shows a card with Review first | – | 2026-12-28 | no answer yet |
+| Numbers beside the icon; Windows shows them in the tooltip | – | 2026-12-28 | no answer yet |
+| Quick Look for files; Windows has its own preview | – | 2026-12-28 | no answer yet |
+| The built-in wake adapter for Ghostex | – | 2026-12-28 | no answer yet |
+| Waking an idle Codex that was installed with npm | – | 2026-12-28 | no answer yet |
+| A history that cannot be read stops the start | `367f1be` | 2026-12-29 | done `5020dde` |

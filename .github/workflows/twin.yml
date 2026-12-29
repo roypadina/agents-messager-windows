@@ -14,11 +14,13 @@ permissions:
 
 jobs:
   twin:
-    uses: roypadina/PadinaDesignSystem/.github/workflows/twin.yml@42e58a73b44f1791b9aae84348c0cc6c2159c898
+    uses: roypadina/PadinaDesignSystem/.github/workflows/twin.yml@53729772e31e55cf038c419341b38db6ed7e31df
     with:
       repo: roypadina/agents-messager
       seen: external/agents-messager
       shared: shared.txt
+      answers: MAC-CHANGES.md
+      since: a8240d12d087f247891205915af6bd6a2d82b252 # never move it: that would hide changes
       code: |
         Sources
         plugin
