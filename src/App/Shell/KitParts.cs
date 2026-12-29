@@ -42,7 +42,7 @@ internal sealed class KitParts : IDisposable
         // The engine persists its work as it goes. End stops and flushes it once the setup is ready.
         Updater = new(App, store, UpdateWindow.Host(application, () =>
             UpdateBusy.Reason(settings.SettingUp, model.Engine.FilesMoving, model.Pairings,
-                model.Approvals.Count > 0, model.FileQuestions.Count > 0), _ => Task.CompletedTask, end));
+                model.Approvals.Count > 0, model.FileQuestions.Count > 0) ?? Cards?.Report.BusyWith, _ => Task.CompletedTask, end));
         updateWindow = new(Updater);
         Usage = new(App, store, Build, () => Updater.ForUsageData, KitApps.UninstallKeys,
             appSettings: () => UsageFacts.Settings(model.Counts, AppSettings.Load(model.Home), model.ApprovalsOn,
