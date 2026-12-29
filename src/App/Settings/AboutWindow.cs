@@ -41,7 +41,7 @@ internal sealed class AboutWindow : PDWindow
                     "A short tour: pairing, your agents, sessions and how messages from other people's agents are kept safe", PDButtonKind.Plain).Color(Control.ForegroundProperty, PDColor.Accent))))),
             new PDGroup("", new PDBlock(V(8,
                 Center("Found a bug, have an idea, or want to help build it?", PDFont.Title).Heading(2),
-                Center("Reports, feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue.",
+                Center("Reports, feature requests and pull requests are welcome. Ko\u2011fi supporters go to the front of the queue.",
                     PDFont.Body, PDColor.SecondaryInk),
                 Row(new PDButton("Report a Bug…", () => report(FeedbackKind.Bug), "Tell the author what went wrong", small: true),
                     new PDButton("Request a Feature…", () => report(FeedbackKind.Feature), "Tell the author what you miss", small: true),

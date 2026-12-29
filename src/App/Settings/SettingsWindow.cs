@@ -158,7 +158,7 @@ internal sealed class SettingsWindow : PDWindow
             Switch("Agents may ask to send files", () => model.Files.Send, on => model.SetFiles(send: on)),
             Switch("Take files from other people", () => model.Files.Take, on => model.SetFiles(take: on), $"Off: they are told that {Words.ThisDevice} takes no files."),
             new Live<(string Folder, bool Own)>(model, () => (model.Files.Folder, model.OwnFolder), f => new PDBlock(Fill(
-                V(2, Text("Save files in", PDFont.Body), Said(ApprovalText.Path(f.Folder), PDFont.Meta, PDColor.SecondaryInk, lines: 2).Tip(f.Folder)),
+                V(2, Text("Save files in", PDFont.Title), Said(ApprovalText.Path(f.Folder), PDFont.Meta, PDColor.SecondaryInk, lines: 2).Tip(f.Folder)),
                 right: H(7, new PDButton("Change…", Change, "Choose another folder. Not one your agents work in: files from outside would lie among your own.", small: true),
                     f.Own ? new PDButton("Use Downloads", () => _ = model.SetFiles(folder: ""), "Back to Downloads", small: true) : null).Margin(8)))),
             new Live<Rows<FileAllowance>>(model, () => new(model.Allowances), all => V(0, [.. all.Select(a => new PDBlock(Fill(

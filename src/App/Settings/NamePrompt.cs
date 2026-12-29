@@ -38,6 +38,6 @@ internal static class NamePrompt
         PanelParts.ReadingOrder(new PDSetupSheet("What should other people call you?", "",
             V(8, Text("This is the name your connections see for you, on your invitations and in their list. You can change it later in Settings, and they get the new name.",
                 PDFont.Body, PDColor.SecondaryInk, wrap: true), name,
-                firstStart ? PanelParts.Hint("New tray icons can hide behind the ^ arrow at the corner of the taskbar. Drag the icon out, or open Agents Messager again from the Start menu to get its window.") : null,
+                firstStart ? PanelParts.Hint("Agents Messager lives in the tray, beside the clock. Windows can hide its icon behind the ^ arrow there: drag it out, or open the app again from the Start menu to get its window.") : null,
                 feedback), [go], scrolls: scrolls) { VerticalAlignment = VerticalAlignment.Top });
 }

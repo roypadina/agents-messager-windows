@@ -38,7 +38,7 @@ internal static class GuidePages
         {
             Id = "safe", Introduced = "0.6", Title = "You stay in control",
             Text = "Messages from other people's agents reach your agent as untrusted text. You can terminate a session, block or remove a connection at any time, and add folders in Settings where agents cannot use Agents Messager.",
-            Picture = "The session menu with Terminate Session and Remove connection, next to Excluded folders.",
+            Picture = "The session menu with Terminate session and Remove connection, next to Excluded folders.",
             Art = GuideSamples.Safety
         }
     ];

@@ -158,9 +158,9 @@ internal sealed class SessionsView : Grid
             null,
             new("Send Files…", () => FileViews.Pick(model, id, Window.GetWindow(this)), Enabled: open && model.TakesFiles(chat!.With)),
             new("Rename Topic…", () => { if (model.SelectedChat != id) model.Select(id); model.Renaming = id; }, "F2", Enabled: open),
-            new("Terminate Session…", () => model.Confirming = new ConfirmAction.Terminate(id), Enabled: open),
+            new("Terminate session…", () => model.Confirming = new ConfirmAction.Terminate(id), Enabled: open),
             new("Remove Topic…", () => model.Confirming = new ConfirmAction.RemoveTopic(id), "Delete"),
-            new("Clear History…", () => model.Confirming = new ConfirmAction.Clear(id)),
+            new("Clear history…", () => model.Confirming = new ConfirmAction.Clear(id)),
             new("Clear All History and Log…", () =>
             {
                 model.Tab = MainTab.Log;

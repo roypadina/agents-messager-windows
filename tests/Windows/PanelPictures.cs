@@ -33,7 +33,8 @@ public sealed class PanelPictures
         await empty.Model.Refresh();
         Save("status-panel-empty", () => Panel(empty.Model), 400, 390);
         Save("status-item-states", TrayStates, 320, 170);
-        Save("compat-right-click-menu", TrayMenu, 360, 640);
+        Save("compat-right-click-menu", () => TrayMenu(required: true), 360, 640);
+        Save("kit-right-click-menu", () => TrayMenu(required: false), 360, 580);
 
         var sam = await world.PersonNamed("Sam");
         var alexandra = await world.PersonNamed("Alexandra Constantinopoulou-Montgomery Smith");
@@ -214,9 +215,11 @@ public sealed class PanelPictures
             Row("Needs you", 1, needs: true)).Margin(16, 16, 16, 16);
     }
 
-    private static FrameworkElement TrayMenu()
+    private static FrameworkElement TrayMenu(bool required)
     {
-        var menu = PDMenu.Make(KitMenuTests.Menu(Actions, required: true, card: false, offer: false));
+        var entries = KitMenuTests.Menu(Actions, required, card: false, offer: false);
+        if (!required) entries = [.. entries.Select(e => e is null ? null : e with { Run = () => { }, Enabled = true })];  // as in a public version
+        var menu = PDMenu.Make(entries);
         var items = menu.Items.OfType<UIElement>().ToArray();
         menu.Items.Clear();
         var view = Box(V(3, items), PDColor.Surface, PDRadius.Group, 12, 8, PDColor.Stroke).Margin(16, 22, 16, 16);

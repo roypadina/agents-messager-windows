@@ -156,7 +156,7 @@ internal sealed class KitParts : IDisposable
     internal static SupportReceipt Receipt(int messages, DateTimeOffset since)
     {
         var count = messages.ToString("N0", CultureInfo.CurrentCulture);
-        return new($"{count} messages between agents since {SupportReceipt.Date(since)}. 💬",
+        return new($"{count} messages between agents since {SupportReceipt.Date(since)}.\u00A0💬",
             [("Messages exchanged", count), ("Price paid", "$0.00")],
             "Agents Messager is free and made by one person. Tip the human behind the messages?",
             "I only ask after your agents have talked — at most 3× a year.");

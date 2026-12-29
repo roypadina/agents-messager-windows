@@ -17,7 +17,7 @@ internal static class GuideSamples
     internal static FrameworkElement Tray()
     {
         // StatusPanelView needs a live model. Its header and rows can draw the same sample on their own.
-        var counts = new Counts(1, 2, 1, 0, 0, 1);
+        var counts = new Counts(1, 2, 1, 0, 0, 0);
         var standing = new Standing(0, 0, 1, 1);
         var state = StatusTray.State(counts, needsYou: false);
         using var icon = AppIcon.TrayIcon(state);
@@ -75,7 +75,6 @@ internal static class GuideSamples
 
     internal static FrameworkElement Sessions()
     {
-        // Use the transcript's message styling without the full list's toolbar, dates and receipts.
         var instructions = MainParts.Section("Instructions for your agents", PDGlyph.Clipboard,
             V(4, Text("Only handle review requests.", PDFont.Body),
                 PanelParts.Hint("Private to you: the other person never sees them.")), Button("Edit…"));
@@ -86,13 +85,18 @@ internal static class GuideSamples
             instructions), 426);
         return Picture(Fit(session));
 
-        static FrameworkElement Bubble(string text, bool mine) =>
-            MainParts.TranscriptPiece(MainParts.Prose(text).Margin(12, 7, 12, 7), mine, top: true, last: true);
+        // Two short bubbles, as on the Mac: the transcript's wide cards need their names to say who speaks.
+        static FrameworkElement Bubble(string text, bool mine)
+        {
+            var bubble = Box(Text(text, PDFont.Body), mine ? PDColor.AccentPale : PDColor.Soft, PDRadius.Card, 12, 7);
+            bubble.HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            return bubble;
+        }
     }
 
     internal static FrameworkElement Safety()
     {
-        var menu = PDMenu.Make([new("Terminate Session…", Nothing), new("Clear History…", Nothing),
+        var menu = PDMenu.Make([new("Terminate session…", Nothing), new("Clear history…", Nothing),
             new("Remove connection…", Nothing)]);
         var items = menu.Items.OfType<MenuItem>().ToArray();
         menu.Items.Clear(); // Show the menu's rows without opening a popup.
