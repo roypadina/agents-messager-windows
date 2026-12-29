@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if (-not $IsWindows) { throw 'This test requires Windows.' }
+# Setup writes the user's real PATH; it is put back at the end, but not after an interruption.
+if ($env:CI -ne 'true') { throw 'This test changes the user PATH: run it in CI.' }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $root = Join-Path $env:RUNNER_TEMP "Agents test $([guid]::NewGuid().ToString('N'))"
@@ -107,7 +109,7 @@ function Check-Daemon {
 
     $daemon = Start-Child $cli @('daemon')
     $daemon.StandardInput.Close()
-    $ready = $daemon.StandardOutput.ReadLineAsync()
+    $ready = $daemon.StandardError.ReadLineAsync()  # it reports there
     if (-not $ready.Wait(30000)) { throw 'Timed out waiting for the daemon.' }
     if ($ready.Result -notmatch '\bdaemon up:') { throw "Daemon did not start. First line '$($ready.Result)'" }
     Write-Host 'ok: headless daemon with a loopback relay address'
@@ -160,7 +162,8 @@ function Check-Doctor {
     if ($result.Code -ne 1 -or $failures.Count -ne 1 -or $failures[0] -notlike 'FAIL  relay: http://127.0.0.1:9 *' -or
         $wake.Count -ne 1 -or -not $wake[0].StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
         $wake[0] -notlike '*\vendor\*\bin\codex.exe' -or
-        $result.Out -notmatch '(?m)^ok\s+claude plugin: .* installed' -or
+        # The npm one, not a Claude Code that this PC has anyway.
+        $result.Out -notmatch ('(?mi)^ok\s+claude plugin: .* installed \("?' + [regex]::Escape($npm)) -or
         $result.Out -notmatch '(?m)^ok\s+codex block: present' -or
         $result.Out -notmatch '(?m)^ok\s+cli path:') {
         throw "Doctor did not find the npm agents and their setup. $(Result-Text $result)"

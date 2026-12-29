@@ -178,6 +178,8 @@ public sealed class Setup
     /// Runs claude with the caller's env (off Windows with PATH widened like WakeAdapters: an app launch has only /usr/bin:/bin).
     /// Output merged; a start failure is exit -1.
     /// </summary>
+    internal TimeSpan OutputWait { get; init; } = TimeSpan.FromSeconds(10);
+
     private (int Code, string Out) Claude(AgentProgram bin, params string[] args) => Claude(bin, args, includeErrors: true);
 
     private (int Code, string Out) Claude(AgentProgram bin, string[] args, bool includeErrors)
@@ -211,8 +213,9 @@ public sealed class Setup
         p.BeginErrorReadLine();
         // Runs unprompted at first launch and after updates: a hung `claude` must not leave Settings disabled.
         if (!p.WaitForExit(TimeSpan.FromSeconds(120))) p.Kill(entireProcessTree: true);
-        p.WaitForExit();
-        lock (output) return (p.ExitCode, output.ToString());
+        // The rest of its output too, but not for ever: a program it started may keep the pipe open.
+        p.WaitForExitAsync().Wait(OutputWait);
+        lock (output) return (p.HasExited ? p.ExitCode : -1, output.ToString());
     }
 
     /// <summary>Windows hooks use `command` + `args`: null when this claude can run them, else why not.</summary>

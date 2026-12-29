@@ -533,6 +533,18 @@ public sealed class SetupTests : IDisposable
     }
 
     [Fact]
+    public void AProgramClaudeLeavesBehindDoesNotHoldSetupUp()
+    {
+        UnixOnly();
+        FakeClaude(Path.Combine(root, "bin", "claude"), "echo here\nsleep 20 &\nexit 0");
+        var setup = new Setup(new Dictionary<string, string> { ["HOME"] = Home, ["PATH"] = Path.Combine(root, "bin") + ":/usr/bin:/bin" }, Bin, Install, false)
+        { OutputWait = TimeSpan.FromMilliseconds(300) };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(false, setup.PluginInstalled(setup.FindClaude().Program!));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), clock.Elapsed.ToString());
+    }
+
+    [Fact]
     public void ClaudeExeInTheNativeInstallFolderIsUsed()
     {
         UnixOnly();
