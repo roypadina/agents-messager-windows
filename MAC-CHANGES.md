@@ -12,3 +12,4 @@ pin `external/agents-messager` has passed one. States: `to do`, `done` and the c
 | The built-in wake adapter for Ghostex | – | 2026-12-28 | no answer yet |
 | Waking an idle Codex that was installed with npm | – | 2026-12-28 | no answer yet |
 | A history that cannot be read stops the start | `367f1be` | 2026-12-29 | done `5020dde` |
+| Version numbers and release texts of 0.6.1 | `f0cf36c` | 2026-12-29 | not for Windows: only the Mac app's version, texts and pictures |
