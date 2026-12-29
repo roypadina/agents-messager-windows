@@ -16,6 +16,7 @@ foreach ($define in @(
     ('#define AppId "{0}"' -f $Matches[1])
     '#define DataDir "{localappdata}\AgentsMessager"'
     '#define OldUninstallKey "AgentsMessager"'
+    '#define FirstFolder "claude-marketplace"'
     # Only preferences and layout can be rolled back. Agent setup must see what the newer version did.
     '#define SettingsFiles "settings.json;main-window.json;settings-window.json;app-state.json"'
 )) {

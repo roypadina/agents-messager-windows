@@ -9,4 +9,6 @@
 #define DataDir "{localappdata}\AgentsMessager"
 #define SettingsFiles "settings.json;main-window.json;settings-window.json;app-state.json"
 #define OldUninstallKey "AgentsMessager"
+; Agents call the command in here at any moment: it is missing for the shortest time.
+#define FirstFolder "claude-marketplace"
 #include "external\PadinaDesignSystem\windows\Setup\padina.iss"

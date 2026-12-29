@@ -268,7 +268,10 @@ function Invoke-AgentUpdate([string]$Version, [int]$ExpectedExit) {
                 Add-Content -LiteralPath $trace "$now ms $(Output-Of $result)"
                 Assert-That (($result.Code -eq 0 -and -not $result.Error -and $result.Text -match
                     '^You are Dana \(agents-messager 1\.0\.[01]\)\. 1 active connection\(s\); 1 open chat\(s\)') -or
-                    ($result.Code -eq 3 -and -not $result.Text -and $result.Error -ceq $notRunning)) "CLI at $now ms: $(Output-Of $result)"
+                    ($result.Code -eq 3 -and -not $result.Text -and $result.Error -ceq $notRunning) -or
+                    # The app closed between this call's question and its answer. The words must say so.
+                    ($result.Code -eq 1 -and -not $result.Text -and $result.Error -cmatch
+                    '^agents-messager: (agents-messager closed the connection$|(write|connect): \S)')) "CLI at $now ms: $(Output-Of $result)"
             }
         }
         if (-not $quit -and [IO.File]::Exists($ready)) {
