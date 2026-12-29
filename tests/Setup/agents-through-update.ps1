@@ -30,6 +30,7 @@ $setupState = Join-Path $data 'setup-state.json'
 $originalPath = $env:PATH
 $originalClaudeHome = $env:AM_TEST_CLAUDE_HOME
 $logs = Join-Path $Out 'logs'
+$work = Join-Path $Out 'work'
 $fixture = Join-Path $Out 'fixture/setup-fixture.dll'
 $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
 $notRunning = 'agents-messager is not running (open the app or run `agents-messager daemon`)'
@@ -40,10 +41,11 @@ $agents = @{}
 $hashes = @{}
 $children = [Collections.Generic.List[Diagnostics.Process]]::new()
 [void][IO.Directory]::CreateDirectory($logs)
+[void][IO.Directory]::CreateDirectory($work)
 
 function Start-Cli([string]$File, [string[]]$Arguments, [switch]$Agent) {
     $command = [Diagnostics.ProcessStartInfo]::new($File)
-    $command.WorkingDirectory = $Out
+    $command.WorkingDirectory = $work  # programs below it count as the project's own and are never started
     $command.CreateNoWindow = $true
     $command.UseShellExecute = $false
     $command.RedirectStandardInput = $Agent.IsPresent
