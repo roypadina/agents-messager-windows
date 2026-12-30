@@ -30,7 +30,7 @@ internal sealed class AboutWindow : PDWindow
         return V(14,
             V(4, new Image { Source = AppIcon.Picture(), Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center }.Smooth(),
                 Center("Agents Messager", PDFont.Sentence).Heading(1),
-                Center($"Version {app.Version} ({KitParts.Build})", PDFont.Meta, PDColor.SecondaryInk),
+                Center($"Version {app.Version} ({KitParts.Build}) · Beta", PDFont.Meta, PDColor.SecondaryInk),
                 Row(new PDButton("Check for Updates…", check, "Look for a newer version"))),
             new PDGroup("", new PDBlock(V(8,
                 Center("Made by Roy Padina", PDFont.Title).Heading(2),
