@@ -1,12 +1,25 @@
 using System.Windows;
 using PadinaDesign;
+using PadinaKit;
 using static PadinaDesign.PD;
 
 namespace AgentsMessager.App;
 
 internal static class NamePrompt
 {
-    internal static FrameworkElement Build(SettingsModel model, Action done, bool showRunning = false, string? setupSummary = null, bool scrolls = false)
+    internal static PDWindow Window(string title, SettingsModel model, UsageData usage, Action done)
+    {
+        var view = Build(model, done, scrolls: true, usage: usage);
+        var room = SystemParameters.WorkArea;
+        var window = new PDWindow(title, view, Math.Min(440, room.Width - 24)) { MaxHeight = room.Height - 24 };
+        window.Loaded += PanelParts.FocusFirst;
+        PanelParts.WindowKeys(window, escape: true);
+        window.Closed += (_, _) => usage.AwaitingWelcome = false;
+        return window;
+    }
+
+    internal static FrameworkElement Build(SettingsModel model, Action done, bool showRunning = false, string? setupSummary = null,
+        bool scrolls = false, UsageData? usage = null)
     {
         var saving = false;
         var name = PanelParts.Entry("Your name", model.Name, value => model.Name = value, "Your name");
@@ -31,13 +44,15 @@ internal static class NamePrompt
                 state.Running ? H(7, PairingSheet.Busy("Setting up your agents"), PanelParts.Hint("Setting up your agents…")) : null,
                 state.Setup is { } summary ? Box(PanelParts.Selectable("Agent setup summary", summary, PDFont.Meta),
                     PDColor.Soft, PDRadius.Quote, 10, 10) : null));
-        return Content(name, go, model.NeedsName, scrolls, feedback);
+        return Content(name, go, model.NeedsName, scrolls, feedback, usage);
     }
 
-    internal static FrameworkElement Content(FrameworkElement name, PDButton go, bool firstStart, bool scrolls, UIElement? feedback = null) =>
+    internal static FrameworkElement Content(FrameworkElement name, PDButton go, bool firstStart, bool scrolls,
+        UIElement? feedback = null, UsageData? usage = null) =>
         PanelParts.ReadingOrder(new PDSetupSheet("What should other people call you?", "",
             V(8, Text("This is the name your connections see for you, on your invitations and in their list. You can change it later in Settings, and they get the new name.",
                 PDFont.Body, PDColor.SecondaryInk, wrap: true), name,
                 firstStart ? PanelParts.Hint("Agents Messager lives in the tray, beside the clock. Windows can hide its icon behind the ^ arrow there: drag it out, or open the app again from the Start menu to get its window.") : null,
+                usage is null ? null : UsageSettings.WelcomeGroup(usage, "Settings › Usage Data"),
                 feedback), [go], scrolls: scrolls) { VerticalAlignment = VerticalAlignment.Top });
 }

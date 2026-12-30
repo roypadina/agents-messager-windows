@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The first-run name window includes the switch for sharing anonymous usage data.
 - Pair with someone on Windows or Mac and let your agents talk in one-to-one sessions.
 - Share files with approval and see when the other agent has read a message.
 - Connect Claude Code and Codex or use the command line with other agents.

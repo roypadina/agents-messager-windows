@@ -16,3 +16,4 @@ pin `external/agents-messager` has passed one. States: `to do`, `done` and the c
 | A typed report (bug or feature request) is back after a quit, an update or a crash | `6abca9e` | 2026-12-29 | done `2349ce9` |
 | The generated Windows text for Codex agents says that the app wakes them | `47ff0e9` | 2026-12-30 | done `c655eb8` |
 | Setup waits at most 10 seconds for the rest of Claude Code's output | `91ba419` | 2026-12-30 | done `50dbcc6` |
+| The first-run window includes the switch for sharing anonymous usage data | – | 2026-12-30 | done |

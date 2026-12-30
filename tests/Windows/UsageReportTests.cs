@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
 using AgentsMessager.App;
 using PadinaKit;
 
@@ -11,6 +13,51 @@ namespace AgentsMessager.Tests;
 
 public sealed class UsageReportTests
 {
+    [Fact]
+    public Task UsageWaitsForTheNameWindowAndKeepsTheChoice() => WpfHost.Run(async () =>
+    {
+        await using var world = new PanelWorld();
+        var fresh = await world.PersonNamed("");
+        using var relay = new TcpListener(IPAddress.Loopback, 0);
+        relay.Start();
+        var built = KitParts.Describe(fresh.Home) with
+        {
+            FeedbackEndpoint = new Uri($"http://127.0.0.1:{((IPEndPoint)relay.LocalEndpoint).Port}/"),
+            UpdateFeed = null,
+        };
+        var settings = new SettingsModel(fresh.Engine, fresh.Home);
+        var signIn = new SignInStart("Agents Messager", "fixture.exe", "--background");
+        using var kit = new KitParts(Application.Current, fresh.Model, settings, signIn,
+            () => false, () => false, () => false, () => { }, existingInstall: false, fixtureApp: built);
+        var now = DateTimeOffset.UtcNow;
+        kit.Usage.Start(now.AddDays(-1));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(3));
+        Assert.False(await kit.Usage.SendIfDueAsync(now, now.AddDays(-1), limit.Token));
+        Assert.False(relay.Pending());
+
+        var window = NamePrompt.Window("Agents Messager", settings, kit.Usage, () => { });
+        window.ShowActivated = false;
+        window.Show();
+        try
+        {
+            Assert.True(kit.Usage.AwaitingWelcome);
+            var toggle = Assert.Single(Elements(window).OfType<CheckBox>());
+            Assert.True(toggle.IsChecked);
+            toggle.IsChecked = false;
+            Assert.False(kit.Usage.Enabled);
+            Assert.True(kit.Usage.AwaitingWelcome);
+        }
+        finally { window.Close(); }
+
+        Assert.False(kit.Usage.AwaitingWelcome);
+        var reopened = new UsageData(built, KitStore.For(built), KitParts.Build, () => new(null, false, false));
+        Assert.False(reopened.Enabled);
+    });
+
+    private static IEnumerable<DependencyObject> Elements(DependencyObject root) =>
+        LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(Elements).Prepend(root);
+
     [Fact]
     public async Task DailyReportMatchesTheWindowsRelayContract()
     {

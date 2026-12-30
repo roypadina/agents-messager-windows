@@ -172,11 +172,12 @@ public sealed class PanelPictures
 
         var fresh = await world.PersonNamed("");
         var first = new SettingsModel(fresh.Engine, fresh.Home) { Name = "" };
-        Save("first-run-name", () => NamePrompt.Build(first, Nothing), 440, 0);
+        var usage = GuidePictures.FirstRunUsage();
+        Save("first-run-name", () => NamePrompt.Build(first, Nothing, usage: usage), 440, 0);
         first.Name = "Dana Levi";
-        Save("first-run-name-filled", () => NamePrompt.Build(first, Nothing), 440, 0);
-        Save("first-run-setup-running", () => NamePrompt.Build(first, Nothing, showRunning: true), 440, 0);
-        Save("first-run-setup-summary", () => NamePrompt.Build(first, Nothing, setupSummary:
+        Save("first-run-name-filled", () => NamePrompt.Build(first, Nothing, usage: usage), 440, 0);
+        Save("first-run-setup-running", () => NamePrompt.Build(first, Nothing, showRunning: true, usage: usage), 440, 0);
+        Save("first-run-setup-summary", () => NamePrompt.Build(first, Nothing, usage: usage, setupSummary:
             "Set up for you:\n  Shell: the agents-messager command (on the user PATH)\n"
             + "  Claude Code: the Agents Messager plugin (restart open Claude Code sessions)\n"
             + $"  Codex: not found on {Words.ThisDevice}, skipped\n"

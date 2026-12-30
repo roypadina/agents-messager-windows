@@ -126,6 +126,7 @@ internal static class Program
         /// <summary>The setup watches a new version for 30 seconds and goes back when it ends with an error: no box may hold the program open.</summary>
         internal bool SetupWatches => bySetup && Stopwatch.GetElapsedTime(startedAt) < TimeSpan.FromSeconds(60);
         private int exitCode;
+        private bool existingInstall;
         private bool activatePairing = true;
 
         internal Desktop(Application app, Home home, string exe, Action stopTaking, bool bySetup)
@@ -188,7 +189,7 @@ internal static class Program
                     Trace.TraceWarning("invite links are not registered: " + e.GetType().Name);  // pasting a link still works
                 }
             }
-            var existingInstall = AppStart.RanBefore(home);
+            existingInstall = AppStart.RanBefore(home);
             if (options.Link is { } link) start.OpenLink(link);
             await start.Start();
             if (stopping is not null) return;
@@ -253,7 +254,8 @@ internal static class Program
         {
             if (stopping is not null) return;
             var model = start.Model!;
-            kit = new KitParts(app, model, start.Settings!, signIn, ShowsWindow, GuideWaits, () => popups?.IsShowing == true, () => _ = End());
+            kit = new KitParts(app, model, start.Settings!, signIn, ShowsWindow, GuideWaits,
+                () => popups?.IsShowing == true, () => _ = End(), existingInstall);
             var actions = new WindowActions(tab => ShowMain(tab, true), Add, ShowSettings, ShowAbout, () => _ = End(),
                 kit.App.CanUpdate, kit.CheckForUpdates, () => ShowReport(FeedbackKind.Bug));
             main = new MainWindow(model, showSettings: actions.Settings, showAbout: actions.About, quit: actions.Quit,
@@ -300,16 +302,13 @@ internal static class Program
             MakeWay();
             if (name is null)
             {
-                var view = NamePrompt.Build(start.Settings!, () => { name?.Close(); ShowMain(then, true); }, scrolls: true);
-                var room = SystemParameters.WorkArea;
-                name = new PDWindow(Title, view, Math.Min(440, room.Width - 24)) { MaxHeight = room.Height - 24 };
-                name.Loaded += PanelParts.FocusFirst;
+                name = NamePrompt.Window(Title, start.Settings!, kit!.Usage,
+                    () => { name?.Close(); ShowMain(then, true); });
                 name.Closed += (_, _) =>
                 {
                     name = null;
                     if (stopping is null) kit?.Guide.UserOpenedApp();
                 };
-                PanelParts.WindowKeys(name, escape: true);
             }
             name.Bring();
         }

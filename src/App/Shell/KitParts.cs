@@ -32,12 +32,12 @@ internal sealed class KitParts : IDisposable
     private bool begun;
 
     internal KitParts(Application application, AppModel model, SettingsModel settings, SignInStart signIn,
-        Func<bool> showsWindow, Func<bool> guideWaits, Func<bool> showsPopup, Action end)
+        Func<bool> showsWindow, Func<bool> guideWaits, Func<bool> showsPopup, Action end, bool existingInstall = true, KitApp? fixtureApp = null)
     {
         this.model = model;
         this.showsWindow = showsWindow;
         testHome = model.Home.IsTestHome;
-        App = Describe(model.Home);
+        App = fixtureApp ?? Describe(model.Home);
         store = KitStore.For(App);
         FileWindow.Start(store);
         // The engine persists its work as it goes. End stops and flushes it once the setup is ready.
@@ -47,7 +47,10 @@ internal sealed class KitParts : IDisposable
         updateWindow = new(Updater);
         Usage = new(App, store, Build, () => Updater.ForUsageData, KitApps.UninstallKeys,
             appSettings: () => UsageFacts.Settings(model.Counts, AppSettings.Load(model.Home), model.ApprovalsOn,
-                signIn.State == SignInState.On, Updater.CheckAutomatically));
+                signIn.State == SignInState.On, Updater.CheckAutomatically))
+        {
+            AwaitingWelcome = !existingInstall,
+        };
         Guide = new(App, store, new(GuidePages.Tour, GuidePages.News, () => !begun || guideWaits()));
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
         Cards = new(App, store, Usage, new("https://ko-fi.com/roypadina"), Build, () => UsageFacts.Diagnostics(model.Counts),
