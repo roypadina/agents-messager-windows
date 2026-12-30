@@ -17,7 +17,7 @@ internal sealed class KitParts : IDisposable
     internal const string SupporterNote = "Tipped on Ko-fi? Add your Ko-fi name and your request goes to the front of my queue.";
     internal const string Never = "Never names, messages, session topics, instructions, folders or relay addresses.";
     internal const int Build = 1;
-    private const string Installed = "installedAt", Counted = "countedMessages";
+    private const string Installed = "installedAt", Counted = "countedMessages", SwitchShown = "usageSwitchShown";
 
     private readonly KitStore store;
     private readonly UpdateWindow updateWindow;
@@ -32,7 +32,7 @@ internal sealed class KitParts : IDisposable
     private bool begun;
 
     internal KitParts(Application application, AppModel model, SettingsModel settings, SignInStart signIn,
-        Func<bool> showsWindow, Func<bool> guideWaits, Func<bool> showsPopup, Action end, bool existingInstall = true, KitApp? fixtureApp = null)
+        Func<bool> showsWindow, Func<bool> guideWaits, Func<bool> showsPopup, Action end, KitApp? fixtureApp = null)
     {
         this.model = model;
         this.showsWindow = showsWindow;
@@ -49,7 +49,8 @@ internal sealed class KitParts : IDisposable
             appSettings: () => UsageFacts.Settings(model.Counts, AppSettings.Load(model.Home), model.ApprovalsOn,
                 signIn.State == SignInState.On, Updater.CheckAutomatically))
         {
-            AwaitingWelcome = !existingInstall,
+            // Not "ran before": a name set by command never showed the switch, and 0.6.1 did not note that it had.
+            AwaitingWelcome = store.Flag(SwitchShown) != true,
         };
         Guide = new(App, store, new(GuidePages.Tour, GuidePages.News, () => !begun || guideWaits()));
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
@@ -92,6 +93,15 @@ internal sealed class KitParts : IDisposable
             SendUsage();
             daily.Start();
         }
+    }
+
+    internal bool UsageSwitchNotShown => Usage.Enabled && Usage.AwaitingWelcome;
+
+    /// <summary>A window with the usage switch was on the screen and is closed: reports may go from now on.</summary>
+    internal void UsageSwitchShown()
+    {
+        store.Set(SwitchShown, true);
+        Usage.AwaitingWelcome = false;
     }
 
     internal async Task InstallUpdate()

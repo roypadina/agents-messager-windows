@@ -117,7 +117,7 @@ internal static class Program
         private StatusTray? tray;
         private PopupQueue? popups;
         private SettingsWindow? settings;
-        private PDWindow? name;
+        private PDWindow? name, notice;
         private PDWindow? pairing;
         private PairingModel? shownPairing;
         private Task? starting;
@@ -126,7 +126,6 @@ internal static class Program
         /// <summary>The setup watches a new version for 30 seconds and goes back when it ends with an error: no box may hold the program open.</summary>
         internal bool SetupWatches => bySetup && Stopwatch.GetElapsedTime(startedAt) < TimeSpan.FromSeconds(60);
         private int exitCode;
-        private bool existingInstall;
         private bool activatePairing = true;
 
         internal Desktop(Application app, Home home, string exe, Action stopTaking, bool bySetup)
@@ -189,7 +188,7 @@ internal static class Program
                     Trace.TraceWarning("invite links are not registered: " + e.GetType().Name);  // pasting a link still works
                 }
             }
-            existingInstall = AppStart.RanBefore(home);
+            var existingInstall = AppStart.RanBefore(home);
             if (options.Link is { } link) start.OpenLink(link);
             await start.Start();
             if (stopping is not null) return;
@@ -255,7 +254,7 @@ internal static class Program
             if (stopping is not null) return;
             var model = start.Model!;
             kit = new KitParts(app, model, start.Settings!, signIn, ShowsWindow, GuideWaits,
-                () => popups?.IsShowing == true, () => _ = End(), existingInstall);
+                () => popups?.IsShowing == true, () => _ = End());
             var actions = new WindowActions(tab => ShowMain(tab, true), Add, ShowSettings, ShowAbout, () => _ = End(),
                 kit.App.CanUpdate, kit.CheckForUpdates, () => ShowReport(FeedbackKind.Bug));
             main = new MainWindow(model, showSettings: actions.Settings, showAbout: actions.About, quit: actions.Quit,
@@ -287,6 +286,7 @@ internal static class Program
             MakeWay();
             activatePairing = activate;
             if (requireName && start.Settings?.NeedsName == true) { ShowName(tab); return; }
+            TellUsage();
             if (main is null) return;
             start.Model!.Tab = tab;
             // WPF refuses to show a maximised window without activating it.
@@ -303,7 +303,7 @@ internal static class Program
             if (name is null)
             {
                 name = NamePrompt.Window(Title, start.Settings!, kit!.Usage,
-                    () => { name?.Close(); ShowMain(then, true); });
+                    () => { name?.Close(); ShowMain(then, true); }, kit.UsageSwitchShown);
                 name.Closed += (_, _) =>
                 {
                     name = null;
@@ -313,10 +313,20 @@ internal static class Program
             name.Bring();
         }
 
+        /// <summary>The first window the user gets brings the usage switch with it, where no window has shown it yet.</summary>
+        private void TellUsage() => app.Dispatcher.BeginInvoke(() =>
+        {
+            if (stopping is not null || notice is not null || name is not null || kit is not { UsageSwitchNotShown: true } parts) return;
+            notice = NamePrompt.UsageNotice(Title, parts.Usage, parts.UsageSwitchShown);
+            notice.Closed += (_, _) => notice = null;
+            notice.Bring();
+        }, DispatcherPriority.ApplicationIdle);
+
         private void ShowSettings()
         {
             if (stopping is not null || start.Settings is not { } model || kit is null) return;
             MakeWay();
+            TellUsage();
             if (settings is null)
             {
                 settings = new SettingsWindow(model, signIn, kit, ShowAbout);

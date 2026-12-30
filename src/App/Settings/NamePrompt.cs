@@ -7,14 +7,25 @@ namespace AgentsMessager.App;
 
 internal static class NamePrompt
 {
-    internal static PDWindow Window(string title, SettingsModel model, UsageData usage, Action done)
+    internal static PDWindow Window(string title, SettingsModel model, UsageData usage, Action done, Action closed)
     {
         var view = Build(model, done, scrolls: true, usage: usage);
         var room = SystemParameters.WorkArea;
         var window = new PDWindow(title, view, Math.Min(440, room.Width - 24)) { MaxHeight = room.Height - 24 };
         window.Loaded += PanelParts.FocusFirst;
         PanelParts.WindowKeys(window, escape: true);
-        window.Closed += (_, _) => usage.AwaitingWelcome = false;
+        window.Closed += (_, _) => closed();
+        return window;
+    }
+
+    /// <summary>For a copy whose first window never showed the switch.</summary>
+    internal static PDWindow UsageNotice(string title, UsageData usage, Action closed)
+    {
+        PDWindow window = null!;
+        var done = new PDButton("Done", () => window.Close(), "Close this window (Enter)", PDButtonKind.Filled) { IsDefault = true };
+        window = new PDWindow(title, new PDSetupSheet("Usage data", "", UsageSettings.WelcomeGroup(usage, "Settings › Usage Data"), [done]), 440);
+        PanelParts.WindowKeys(window, escape: true);
+        window.Closed += (_, _) => closed();
         return window;
     }
 
@@ -42,7 +53,7 @@ internal static class NamePrompt
             () => (model.Message, showRunning || model.SettingUp, setupSummary ?? model.FirstRunSetup),
             state => V(6, state.Message is { } error ? PanelParts.Hint(error, problem: true) : null,
                 state.Running ? H(7, PairingSheet.Busy("Setting up your agents"), PanelParts.Hint("Setting up your agents…")) : null,
-                state.Setup is { } summary ? Box(PanelParts.Selectable("Agent setup summary", summary, PDFont.Meta),
+                state.Setup is { } summary ? Box(PanelParts.Selectable("Agent setup summary", summary.Replace("`", ""), PDFont.Meta),
                     PDColor.Soft, PDRadius.Quote, 10, 10) : null));
         return Content(name, go, model.NeedsName, scrolls, feedback, usage);
     }

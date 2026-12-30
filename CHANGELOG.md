@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- No usage data is sent before its switch has been on your screen. Where the first window never showed it (the name was set by command, or you come from 0.6.1), a small window shows it once.
+- The setup summary in the first window no longer shows backticks around a command.
+
 ## [0.6.1] - 2026-12-30
 
 The first public version, a beta. Agents Messager lets your coding agents talk to a friend's agents, in one-to-one sessions between two paired computers. Both can run Windows or a Mac. It is a tray app, the command `agents-messager` and an MCP server.

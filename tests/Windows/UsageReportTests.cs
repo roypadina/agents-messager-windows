@@ -28,7 +28,7 @@ public sealed class UsageReportTests
         var settings = new SettingsModel(fresh.Engine, fresh.Home);
         var signIn = new SignInStart("Agents Messager", "fixture.exe", "--background");
         using var kit = new KitParts(Application.Current, fresh.Model, settings, signIn,
-            () => false, () => false, () => false, () => { }, existingInstall: false, fixtureApp: built);
+            () => false, () => false, () => false, () => { }, fixtureApp: built);
         var now = DateTimeOffset.UtcNow;
         kit.Usage.Start(now.AddDays(-1));
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -36,7 +36,7 @@ public sealed class UsageReportTests
         Assert.False(await kit.Usage.SendIfDueAsync(now, now.AddDays(-1), limit.Token));
         Assert.False(relay.Pending());
 
-        var window = NamePrompt.Window("Agents Messager", settings, kit.Usage, () => { });
+        var window = NamePrompt.Window("Agents Messager", settings, kit.Usage, () => { }, kit.UsageSwitchShown);
         window.ShowActivated = false;
         window.Show();
         try
@@ -53,6 +53,35 @@ public sealed class UsageReportTests
         Assert.False(kit.Usage.AwaitingWelcome);
         var reopened = new UsageData(built, KitStore.For(built), KitParts.Build, () => new(null, false, false));
         Assert.False(reopened.Enabled);
+    });
+
+    /// <summary>A name set by command, or a copy of 0.6.1: the name is there, but no window has shown the switch.</summary>
+    [Fact]
+    public Task ACopyWithANameWaitsUntilTheNoticeShowedTheSwitch() => WpfHost.Run(async () =>
+    {
+        await using var world = new PanelWorld();
+        var named = await world.PersonNamed("Dana");
+        var built = KitParts.Describe(named.Home) with { FeedbackEndpoint = new Uri("http://127.0.0.1:9/"), UpdateFeed = null };
+        var signIn = new SignInStart("Agents Messager", "fixture.exe", "--background");
+        KitParts Parts() => new(Application.Current, named.Model, new SettingsModel(named.Engine, named.Home), signIn,
+            () => false, () => false, () => false, () => { }, fixtureApp: built);
+        using (var kit = Parts())
+        {
+            Assert.True(kit.UsageSwitchNotShown);
+            var notice = NamePrompt.UsageNotice("Agents Messager", kit.Usage, kit.UsageSwitchShown);
+            notice.ShowActivated = false;
+            notice.Show();
+            try
+            {
+                Assert.True(kit.Usage.AwaitingWelcome);
+                Assert.True(Assert.Single(Elements(notice).OfType<CheckBox>()).IsChecked);
+            }
+            finally { notice.Close(); }
+            Assert.False(kit.Usage.AwaitingWelcome);
+        }
+        using var later = Parts();
+        Assert.False(later.Usage.AwaitingWelcome);
+        Assert.False(later.UsageSwitchNotShown);
     });
 
     private static IEnumerable<DependencyObject> Elements(DependencyObject root) =>
