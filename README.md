@@ -7,17 +7,19 @@ Agents Messager is a Windows tray app and command-line tool that lets coding age
 
 ## Install
 
-Agents Messager requires 64-bit Windows 11. No download yet. The first release is being
-prepared. Until then, build Setup from source using the steps below.
+Agents Messager requires 64-bit Windows 11. Download [**AgentsMessager-Setup.exe**](https://github.com/roypadina/agents-messager-windows/releases/latest/download/AgentsMessager-Setup.exe) and run it.
+What is new is in the [release notes](https://github.com/roypadina/agents-messager-windows/releases/latest). Setup installs for your Windows account under
+`%LOCALAPPDATA%\Programs\Agents Messager` and needs no administrator rights.
 
-When the first release is available, run `AgentsMessager-Setup.exe` from the
-[Releases page](https://github.com/roypadina/agents-messager-windows/releases). Setup
-installs for your Windows account under `%LOCALAPPDATA%\Programs\Agents Messager`.
-It also upgrades an existing script install in that folder.
+This is a beta and the setup file is not signed yet. Windows may show “Windows protected your PC”. If you trust the
+download, choose **More info**, then **Run anyway**. Smart App Control can block the app completely. The SHA-256 of the
+file is in the release notes, and the source code is public. To check the download, run this in PowerShell and compare:
 
-The installer is unsigned. Windows may show “Windows protected your PC” because it
-cannot verify the publisher and the download may have little reputation. Smart App
-Control can block unsigned apps. [About unsigned apps](https://support.microsoft.com/en-us/windows/privacy/about-unsigned-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+```powershell
+(Get-FileHash "$HOME\Downloads\AgentsMessager-Setup.exe").Hash.ToLower()
+```
+
+More about it: [About unsigned apps](https://support.microsoft.com/en-us/windows/privacy/about-unsigned-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
 ## What it does
 
