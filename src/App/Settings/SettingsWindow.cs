@@ -152,7 +152,7 @@ internal sealed class SettingsWindow : PDWindow
         void Change()
         {
             var picker = new OpenFolderDialog { Title = "Choose a folder for received files, not one your agents work in" };
-            if ((owner is null ? picker.ShowDialog() : picker.ShowDialog(owner)) == true) _ = model.SetFiles(folder: picker.FolderName);
+            if (FileWindow.Show(picker, owner, saves: true)) _ = model.SetFiles(folder: picker.FolderName);
         }
         return new PDGroup("Files", $"Every send and every save asks you, unless you allowed it for a session or a person. Saved files are never opened by the app. Up to {FileSeal.MaxMB} MB each.", null,
             Switch("Agents may ask to send files", () => model.Files.Send, on => model.SetFiles(send: on)),
@@ -279,7 +279,7 @@ internal sealed class SettingsWindow : PDWindow
             var add = new PDButton("Add…", async () =>
             {
                 var picker = new OpenFolderDialog { Title = "Choose a folder to exclude" };
-                if ((owner is null ? picker.ShowDialog() : picker.ShowDialog(owner)) == true)
+                if (FileWindow.Show(picker, owner))
                     await model.Add(picker.FolderName);
             }, "Choose a folder to exclude", small: true);
             async void Remove()

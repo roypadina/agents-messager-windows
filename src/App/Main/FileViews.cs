@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using PadinaDesign;
+using PadinaKit;
 using static PadinaDesign.PD;
 using static AgentsMessager.App.MainParts;
 
@@ -127,7 +128,7 @@ internal static class FileViews
     {
         if (model.Chat(chat) is not { } c) return;
         var picker = new OpenFileDialog { Multiselect = true, Title = $"Files for {model.Who(c)}, up to {FileSeal.MaxMB} MB each. You are asked once more before they leave." };
-        if ((owner is null ? picker.ShowDialog() : picker.ShowDialog(owner)) == true) _ = model.SendFiles(picker.FileNames, chat);
+        if (FileWindow.Show(picker, owner)) _ = model.SendFiles(picker.FileNames, chat);
     }
 
     // MARK: Every file of a question, and the answer

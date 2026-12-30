@@ -39,6 +39,7 @@ internal sealed class KitParts : IDisposable
         testHome = model.Home.IsTestHome;
         App = Describe(model.Home);
         store = KitStore.For(App);
+        FileWindow.Start(store);
         // The engine persists its work as it goes. End stops and flushes it once the setup is ready.
         Updater = new(App, store, UpdateWindow.Host(application, () =>
             UpdateBusy.Reason(settings.SettingUp, model.Engine.FilesMoving, model.Pairings,
