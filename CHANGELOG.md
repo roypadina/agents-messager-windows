@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-30
+
 ### Fixed
 
 - No usage data is sent before its switch has been on your screen. Where the first window never showed it (the name was set by command, or you come from 0.6.1), a small window shows it once.
