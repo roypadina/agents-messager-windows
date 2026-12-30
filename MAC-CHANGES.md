@@ -17,3 +17,4 @@ pin `external/agents-messager` has passed one. States: `to do`, `done` and the c
 | The generated Windows text for Codex agents says that the app wakes them | `47ff0e9` | 2026-12-30 | done `c655eb8` |
 | Setup waits at most 10 seconds for the rest of Claude Code's output | `91ba419` | 2026-12-30 | done `50dbcc6` |
 | The first-run window includes the switch for sharing anonymous usage data | `93de212` | 2026-12-30 | done `df8ab9e` |
+| Version numbers and release texts of 0.6.2 | `e61f473` | 2026-12-30 | not for Windows: only the Mac app's version, texts and pictures |
