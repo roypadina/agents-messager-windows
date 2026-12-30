@@ -1,9 +1,9 @@
 #Requires -Version 7.2
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-if (-not $IsWindows) { throw 'This test requires Windows.' }
+if (-not $IsWindows) { throw 'REFUSED: this check runs only on Windows.' }
 # Setup writes the user's real PATH; it is put back at the end, but not after an interruption.
-if ($env:CI -ne 'true') { throw 'This test changes the user PATH: run it in CI.' }
+if ($env:CI -ne 'true') { throw 'REFUSED: this check changes the user PATH, so it runs only in CI.' }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $root = Join-Path $env:RUNNER_TEMP "Agents test $([guid]::NewGuid().ToString('N'))"
@@ -24,7 +24,21 @@ $git = (Get-Command git.exe -CommandType Application | Select-Object -First 1).S
 $bash = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin/bash.exe'
 if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { throw "Git Bash not found beside $git" }
 
+# Everything this check starts goes through here first, also when someone runs only a copy of its functions.
+# A copy of PullPing's check once ran on a Mac, found the real app's command on PATH and wrote test data into it.
+function Assert-TestHome {
+    if (-not $IsWindows) { throw 'REFUSED: this check runs only on Windows.' }
+    if ($env:CI -ne 'true') { throw 'REFUSED: this check changes the user PATH, so it runs only in CI.' }
+    foreach ($name in 'AGENTS_MESSAGER_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME') {
+        $folder = [Environment]::GetEnvironmentVariable($name)
+        if (-not $root -or -not $folder -or -not $folder.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "REFUSED: $name must be a made-up folder of this check, not '$folder'."
+        }
+    }
+}
+
 function Start-Child([string]$File, [string[]]$Arguments, [string]$Session = '') {
+    Assert-TestHome
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     $start.WorkingDirectory = $repo
     $start.UseShellExecute = $false
@@ -70,6 +84,7 @@ function Result-Text($Result) {
 }
 
 function Invoke-AgentCommand([string]$File, [string[]]$Arguments) {
+    Assert-TestHome
     $output = (& $File @Arguments 2>&1 | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $File -Leaf) $Arguments exited $LASTEXITCODE. $output" }
     $output

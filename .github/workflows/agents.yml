@@ -10,6 +10,15 @@ permissions:
   contents: read
 
 jobs:
+  refusal:
+    name: Refuses outside Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: ./tests/Agents/refusal.ps1
+
   agents:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -21,6 +30,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+
+      - name: The check refuses without a made-up home
+        shell: pwsh
+        run: ./tests/Agents/refusal.ps1
 
       - name: Check the Windows CLI and agent setup
         shell: pwsh

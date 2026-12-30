@@ -12,7 +12,7 @@ tests/App/bin/Debug/net10.0/AgentsMessager.App.Tests.exe --no-progress
 tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/AgentsMessager.Windows.Tests.exe --no-progress
 ```
 
-On a Windows CI runner, `tests/Agents/agents.ps1` checks npm agent setup and CLI calls from four shells.
+On a Windows CI runner, `tests/Agents/agents.ps1` checks npm agent setup and CLI calls from four shells. It refuses to run anywhere else. Never run a copy or a part of it elsewhere: by name it finds the real app. `tests/Agents/refusal.ps1` checks the refusal and is safe on every system.
 
 Installation and updates use the shared [Windows kit](external/PadinaDesignSystem/windows/KIT.md).
 Keep the installed app folder and the CLI path in it stable. The running app may close

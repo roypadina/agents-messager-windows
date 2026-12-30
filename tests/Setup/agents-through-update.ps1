@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Out)
 
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows) { throw 'This test installs and runs the app on a fresh Windows 11 runner.' }
+if (-not $IsWindows -or $env:CI -ne 'true') { throw 'REFUSED: this test installs the app and uses its real data folder. Run it only on a fresh CI runner.' }
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $kit = Join-Path $repo 'external/PadinaDesignSystem/windows/Setup'
