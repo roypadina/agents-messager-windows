@@ -18,3 +18,5 @@ pin `external/agents-messager` has passed one. States: `to do`, `done` and the c
 | Setup waits at most 10 seconds for the rest of Claude Code's output | `91ba419` | 2026-12-30 | done `50dbcc6` |
 | The first-run window includes the switch for sharing anonymous usage data | `93de212` | 2026-12-30 | done `df8ab9e` |
 | Version numbers and release texts of 0.6.2 | `e61f473` | 2026-12-30 | not for Windows: only the Mac app's version, texts and pictures |
+| Settings say when the pop-up about a new version comes (when it is out, once a week, never); a found version always shows in the menu and Settings, with the changes of every missed version; pop-ups can be moved and snoozed | `bfed9a6`, `0c35702`, `ef162dc`, `b8c8f46` | 2026-12-31 | to do |
+| Version number, release texts and an older changelog cleaned up for 0.7.0 | `1bfeee4`, `9cf0d46` | 2026-12-31 | not for Windows: the Mac app's own |
