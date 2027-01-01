@@ -94,6 +94,14 @@ internal static class GuideSamples
         }
     }
 
+    internal static FrameworkElement Approval()
+    {
+        var request = new ApprovalRequest("sample-request", "sample-session", "sample-thread", "claude", "Review agent",
+            @"C:\Projects\Reports", "sample-chat", Topic, Person, true, DateTimeOffset.UnixEpoch, "9f3c1a77-5b2e");
+        var card = PopupCards.Approval(request, 0, _ => { }, Nothing, Nothing, _ => { });
+        return Picture(Fit(PDPopup.MakeContent(card)));
+    }
+
     internal static FrameworkElement Safety()
     {
         var menu = PDMenu.Make([new("Terminate session…", Nothing), new("Clear history…", Nothing),

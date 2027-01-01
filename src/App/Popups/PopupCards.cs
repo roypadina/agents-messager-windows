@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -47,6 +48,7 @@ internal static class PopupCards
             new("Open session", model.OpenChat),
         };
         if (item.IsRequest) buttons.Add(new("Decline", async () => await model.Decline(), Keeps: true));
+        buttons.Add(PDSnooze.Button(model.Snooze));
         buttons.Add(new("Dismiss", model.Dismiss));
         return new(new PDSign(PDMark.Bubble, PDGlyph.Chat, 44), item.IsRequest ? $"{who} wants to start a session" : "No agent is listening")
         {
@@ -57,7 +59,7 @@ internal static class PopupCards
     }
 
     internal static PDPopupContent Approval(ApprovalRequest request, int more, Action<ApprovalChoice> decide,
-        Action copyId, Action later, Action<ApprovalScope>? widen = null)
+        Action copyId, Action hide, Action<TimeSpan> snooze, Action<ApprovalScope>? widen = null)
     {
         // A change to the user's settings: yes or no. Once it is made, there is nothing to time.
         var buttons = request.Change is not null ? new List<PDPopupButton> { new("Allow", () => decide(ApprovalChoice.Once), PDButtonKind.Filled) } : new()
@@ -78,7 +80,7 @@ internal static class PopupCards
         }
         buttons.Add(new("Deny", () => decide(ApprovalChoice.Deny)));
         if (request.Stable is not null) buttons.Add(new("Copy ID", copyId, Glyph: PDGlyph.Copy, Keeps: true));
-        buttons.Add(new("Later", later));
+        buttons.Add(Later(hide, snooze));
         var place = PanelParts.KindLine(PDMark.Square, "Approval", ApprovalText.Place(request));
         return new(new PDSign(PDMark.Square, PDGlyph.Shield, 44), ApprovalText.Headline(request))
         {
@@ -91,7 +93,7 @@ internal static class PopupCards
     }
 
     /// <summary>The second step: says what it means and asks once more. No filled button: this is never the quick answer.</summary>
-    internal static PDPopupContent EveryAgent(ApprovalRequest request, ApprovalScope scope, Action<double?> allow, Action back, Action later)
+    internal static PDPopupContent EveryAgent(ApprovalRequest request, ApprovalScope scope, Action<double?> allow, Action back, Action hide, Action<TimeSpan> snooze)
     {
         var target = ApprovalText.Target(scope, request.Topic, request.With);
         return new(new PDSign(PDMark.Square, PDGlyph.Shield, 44), "Allow every agent on this PC?")
@@ -102,12 +104,12 @@ internal static class PopupCards
             Pill = new PDPill("Needs you", PDGlyph.Shield, PDRole.Turn, filled: true),
             Buttons = [new("Back", back),
                 new("Allow every agent for…", Items: [.. ApprovalText.Durations.Select(d => new PDMenuEntry(d.Label, () => allow(d.Seconds)))]),
-                new("Always allow every agent", () => allow(null)), new("Later", later)],
+                new("Always allow every agent", () => allow(null)), Later(hide, snooze)],
         };
     }
 
     /// <summary>The question about files, or its second step (`wide`). `act`: the button, and the seconds of a menu (null = always).</summary>
-    internal static PDPopupContent Files(FileQuestion q, int more, bool wide, Action<FileChoice, double?> act)
+    internal static PDPopupContent Files(FileQuestion q, int more, bool wide, Action<FileChoice, double?> act, Action<TimeSpan> snooze)
     {
         var card = wide ? FileCard.Wide(q) : FileCard.Of(q);
         PDMenuEntry Time(FileOffer o, string label, double? seconds) => new(label, () => act(o.Choice, seconds));
@@ -116,14 +118,19 @@ internal static class PopupCards
             Text = card.Title,
             Line = PD.V(2, PanelParts.KindLine(PDMark.Square, "Files", card.Place), !wide && q.Stable is { } id ? ApprovalId(id) : null),
             Note = card.Note, Pill = new PDPill("Needs you", PDGlyph.Shield, PDRole.Turn, filled: true), More = wide ? "" : ApprovalText.More(more) ?? "",
-            Buttons = [.. card.Offers.Select(o => new PDPopupButton(o.Text, () => act(o.Choice, null), o.Filled ? PDButtonKind.Filled : PDButtonKind.Quiet, Items: o.Choice switch
-            {
-                FileChoice.Session => [.. ApprovalText.Durations.Select(d => Time(o, "For " + d.Label, d.Seconds)), Time(o, "Always", null)],
-                FileChoice.AllowFor => [.. ApprovalText.Durations.Select(d => Time(o, d.Label, d.Seconds))],
-                _ => null
-            }, Keeps: o.Choice == FileChoice.Show))],
+            Buttons = [.. card.Offers.Select(o => o.Choice == FileChoice.Later
+                ? Later(() => act(FileChoice.Later, null), snooze)
+                : new PDPopupButton(o.Text, () => act(o.Choice, null), o.Filled ? PDButtonKind.Filled : PDButtonKind.Quiet, Items: o.Choice switch
+                {
+                    FileChoice.Session => [.. ApprovalText.Durations.Select(d => Time(o, "For " + d.Label, d.Seconds)), Time(o, "Always", null)],
+                    FileChoice.AllowFor => [.. ApprovalText.Durations.Select(d => Time(o, d.Label, d.Seconds))],
+                    _ => null
+                }, Keeps: o.Choice == FileChoice.Show))],
         };
     }
+
+    private static PDPopupButton Later(Action hide, Action<TimeSpan> snooze) =>
+        new("Later", Items: [.. PDSnooze.Menu(snooze), new("Hide", hide)]) { Tip = "Hide this. It stays in the tray panel." };
 
     private static TextBlock IdLine(string id) => PD.Said("# " + id, PDFont.Code, PDColor.SecondaryInk);
 
@@ -157,16 +164,20 @@ internal sealed class PopupQueue : IDisposable
     private readonly Action closePanel;
     private readonly Action<string> openChat;
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherTimer snoozeClock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
+    private readonly ConditionalWeakTable<object, PDPopupSpot> itemSpots = new();
+    private readonly Dictionary<(bool Approval, string Id), PDPopupSpot> requestSpots = [];
     private PairingModel? card;
     private PDPopup? popup;
-    private object? key;
+    private PDPopupSpot? showingSpot;
+    private object? presentation;
     private object? snapshot;
     private string? deciding;
     private (string Request, ApprovalScope Scope)? wide;  // the second step, "every agent", of this request
     private string? wideFiles;  // the second step, "all sessions", of this question about files
     private bool scheduled;
     private bool disposed;
-    private long shownAt;
+    private bool waitingForUser;
 
     internal bool IsShowing => popup is not null;
 
@@ -177,6 +188,9 @@ internal sealed class PopupQueue : IDisposable
         (this.app, this.session, this.review, this.closePanel, this.openChat) = (app, session, review, closePanel, openChat);
         // Only the library's clock counts visible time and pauses under the pointer.
         session.Schedule = (_, _) => { };
+        session.CanShowReminder = () => !disposed && app.ApprovalCard is null && app.FileCard is null && app.Card?.Info?.NeedsYou != true;
+        snoozeClock.Tick += CheckSnoozes;
+        snoozeClock.Start();
         app.PropertyChanged += Changed;
         session.PropertyChanged += Changed;
         Update();
@@ -190,8 +204,37 @@ internal sealed class PopupQueue : IDisposable
         dispatcher.InvokeAsync(() => { scheduled = false; if (!disposed) Update(); }, DispatcherPriority.Background);
     }
 
+    private async void CheckSnoozes(object? sender, EventArgs args)
+    {
+        snoozeClock.Stop();
+        try
+        {
+            await app.CheckPopupSnoozes();
+            if (!disposed) await session.CheckSnoozes();
+        }
+        catch (Exception e) { Trace.TraceWarning("Pop-up reminder failed: " + e.GetType().Name); }
+        finally { if (!disposed) snoozeClock.Start(); }
+    }
+
+    private PDPopupSpot RequestSpot(bool approval, string id)
+    {
+        var key = (approval, id);
+        if (!requestSpots.TryGetValue(key, out var spot)) requestSpots.Add(key, spot = new());
+        return spot;
+    }
+
+    private bool IsShown(bool approval, string id) =>
+        showingSpot is not null && requestSpots.TryGetValue((approval, id), out var spot) && showingSpot == spot;
+
     private void Update()
     {
+        if (showingSpot?.IsDragging == true || popup?.MenuIsOpen == true)
+        {
+            if (waitingForUser) return;
+            waitingForUser = true;
+            popup!.WhenFree(() => { waitingForUser = false; Schedule(); });
+            return;
+        }
         if (app.Card != card)
         {
             if (card is not null) card.PropertyChanged -= Changed;
@@ -199,23 +242,32 @@ internal sealed class PopupQueue : IDisposable
             if (card is not null) card.PropertyChanged += Changed;
         }
         if (deciding is not null) return;
-        var approval = app.ApprovalCard;
+        // A snoozed older request comes back behind the one the user is reading.
+        var approval = app.Approvals.Find(r => IsShown(true, r.Id) && !app.HiddenApprovals.Contains(r.Id)) ?? app.ApprovalCard;
         var pairing = card?.Info is { NeedsYou: true } p ? p : null;
         var item = session.Current;
-        var files = app.FileCard;  // null while an approval or a sheet with files is open
+        var askedFiles = app.AskedFiles;
+        var files = app.FileCard is not { } next ? null  // while an approval or a sheet with files is open
+            : askedFiles.Find(q => IsShown(false, q.Id) && !app.HiddenFiles.Contains(q.Id)) ?? next;
         if (wideFiles != files?.Id) wideFiles = null;
-        var waiting = (approval is null ? 0 : app.Approvals.Count) + (files is null ? 0 : app.AskedFiles.Count) +
+        foreach (var key in requestSpots.Keys.Where(k => k.Approval
+            ? !app.Approvals.Any(r => r.Id == k.Id)
+            : !askedFiles.Any(q => q.Id == k.Id)).ToArray())
+            requestSpots.Remove(key);
+        var sessionSpot = item is null ? null : itemSpots.GetOrCreateValue(item);
+        var pairingSpot = pairing is null ? null : itemSpots.GetOrCreateValue(card!);
+        var fileSpot = files is null ? null : RequestSpot(false, files.Id);
+        var waiting = (approval is null ? 0 : app.Approvals.Count) + (files is null ? 0 : askedFiles.Count) +
             (pairing is null ? 0 : 1) + (item is null ? 0 : 1);
         var others = Math.Max(0, waiting - 1);
 
         // Keep the card the user is already reading. Then show the highest-priority one still waiting.
-        if (item is not null && (Equals(key, item) || approval is null && pairing is null && files is null))
+        if (item is not null && (showingSpot == sessionSpot || approval is null && pairing is null && files is null))
         {
-            if (Equals(key, item)) return;
-            Show(item, item, () => PopupCards.Session(session, item, app), session.Seconds(),
+            Show(sessionSpot!, item, () => PopupCards.Session(session, item, app), session.Seconds(),
                 reason => { if (reason is PDPopupCloseReason.TimedOut or PDPopupCloseReason.Dismissed) session.Dismiss(); });
         }
-        else if (pairing is not null && (Equals(key, card) || approval is null && (files is null || !Equals(key, files.Id))))
+        else if (pairing is not null && (showingSpot == pairingSpot || approval is null && (files is null || showingSpot != fileSpot)))
         {
             void Review()
             {
@@ -224,31 +276,34 @@ internal sealed class PopupQueue : IDisposable
                 // Another sheet can be in the way: then the card stays, and comes back when that sheet closes.
                 if (app.Pairing?.Info?.Id == current.Id) app.CloseCard();
             }
-            Show(card!, new PairingView(pairing.Id, pairing.PeerName, pairing.NameHint, pairing.NeedsCode, others),
+            Show(pairingSpot!, new PairingView(pairing.Id, pairing.PeerName, pairing.NameHint, pairing.NeedsCode, others),
                 () => PopupCards.Pairing(pairing, ApprovalText.More(others) ?? "", Review, app.CloseCard), 0,
                 reason => { if (reason == PDPopupCloseReason.Dismissed) app.CloseCard(); });
         }
         else if (approval is not null)
         {
             if (wide?.Request != approval.Id) wide = null;
-            void Later() { wide = null; app.HideApproval(approval.Id); }
+            void Hide() { wide = null; app.HideApproval(approval.Id); }
+            void Snooze(TimeSpan time) { wide = null; app.SnoozeApproval(approval.Id, time); }
             void Step(ApprovalScope? scope) { wide = scope is null ? null : (approval.Id, scope); Schedule(); }
             var step = wide?.Scope;
-            Show(approval.Id, (approval, step),  // not for a new "+2 more": an open "Allow for…" menu would lose its card
+            Show(RequestSpot(true, approval.Id), (approval, step),  // a new "+2 more" must not close an open menu
                 () => step is null ? PopupCards.Approval(approval, others, c => Decide(approval.Id, () => app.Decide(approval, c)),
-                        () => { if (approval.Stable is { } id) app.Copy(id); }, Later, Step)
-                    : PopupCards.EveryAgent(approval, step, s => Decide(approval.Id, () => app.AllowEveryAgent(step, s)), () => Step(null), Later), 0,
-                reason => { if (reason == PDPopupCloseReason.Dismissed) Later(); });
+                        () => { if (approval.Stable is { } id) app.Copy(id); }, Hide, Snooze, Step)
+                    : PopupCards.EveryAgent(approval, step, s => Decide(approval.Id, () => app.AllowEveryAgent(step, s)), () => Step(null), Hide, Snooze), 0,
+                reason => { if (reason == PDPopupCloseReason.Dismissed) Hide(); });
         }
         else if (files is not null)
         {
             var step = wideFiles is not null;
-            Show(files.Id, (FileCard.Signature(files), step), () => PopupCards.Files(files, others, step, (choice, seconds) => Act(files, choice, seconds)), 0,
+            void Snooze(TimeSpan time) { wideFiles = null; app.SnoozeFiles(files.Id, time); }
+            Show(fileSpot!, (FileCard.Signature(files), step),
+                () => PopupCards.Files(files, others, step, (choice, seconds) => Act(files, choice, seconds), Snooze), 0,
                 reason => { if (reason == PDPopupCloseReason.Dismissed) Act(files, FileChoice.Later, null); });
         }
         else
             Clear();
-        if (app.AskedFiles.IsEmpty) FileLookWindow.Close();
+        if (askedFiles.IsEmpty) FileLookWindow.Close();
     }
 
     private void Act(FileQuestion q, FileChoice choice, double? seconds)
@@ -288,21 +343,32 @@ internal sealed class PopupQueue : IDisposable
         finally { deciding = null; Schedule(); }
     }
 
-    private void Show(object id, object value, Func<PDPopupContent> content, int seconds, Action<PDPopupCloseReason> onClose)
+    internal static PDPopupButton Guard(PDPopupButton button, Func<bool> canRun)
     {
-        if (Equals(key, id) && Equals(snapshot, value)) return;
+        Action? Safe(Action? run) => run is null ? null : () => { if (canRun()) run(); };
+        PDMenuEntry? SafeEntry(PDMenuEntry? entry) => entry is null ? null
+            : entry with { Run = Safe(entry.Run), Items = entry.Items?.Select(SafeEntry).ToArray() };
+        return button with { Run = Safe(button.Run), Items = button.Items?.Select(SafeEntry).ToArray() };
+    }
+
+    private void Show(PDPopupSpot spot, object value, Func<PDPopupContent> content, int seconds, Action<PDPopupCloseReason> onClose)
+    {
+        if (showingSpot == spot && Equals(snapshot, value)) return;
         Clear();
-        (key, snapshot) = (id, value);
+        var token = new object();
+        (showingSpot, snapshot, presentation) = (spot, value, token);
         var card = content();
-        // The second click of a double click must not answer the next card, which stands in the same place. The library closes the
-        // card for it, and the next update shows it again.
-        card = card with { Buttons = [.. card.Buttons.Select(b => b.Run is { } run
-            ? b with { Run = () => { if (Stopwatch.GetElapsedTime(shownAt) > TimeSpan.FromMilliseconds(700)) run(); } } : b)] };
-        shownAt = Stopwatch.GetTimestamp();
+        // A second click can land on the next card or its menu. Start the guard when the card is actually loaded,
+        // including a card that Windows parked. A rejected action may close the window; its request stays pending.
+        long? shownAt = null;
+        bool CanRun() => ReferenceEquals(presentation, token) && shownAt is { } at
+            && Stopwatch.GetElapsedTime(at) > TimeSpan.FromMilliseconds(700);
+        card = card with { Buttons = [.. card.Buttons.Select(b => Guard(b, CanRun))] };
         Window? window = null;
         void Click(object sender, MouseButtonEventArgs e) => closePanel();
         card.Sign.Loaded += (_, _) =>
         {
+            shownAt = Stopwatch.GetTimestamp();
             closePanel();
             window = Window.GetWindow(card.Sign);
             if (window is not null) window.PreviewMouseDown += Click;
@@ -311,25 +377,29 @@ internal sealed class PopupQueue : IDisposable
         {
             if (window is not null) window.PreviewMouseDown -= Click;
             window = null;
+            shownAt = null;
         };
         popup = PDPopup.Show(card, seconds, reason =>
         {
-            if (reason == PDPopupCloseReason.AppClosed) return;
-            (popup, key, snapshot) = (null, null, null);
+            if (reason == PDPopupCloseReason.AppClosed || !ReferenceEquals(presentation, token)) return;
+            (popup, showingSpot, snapshot, presentation) = (null, null, null, null);
             onClose(reason);
             Schedule();
-        });
+        }, spot: spot);
     }
 
     private void Clear()
     {
+        presentation = null;
         popup?.Close();
-        (popup, key, snapshot) = (null, null, null);
+        (popup, showingSpot, snapshot) = (null, null, null);
     }
 
     public void Dispose()
     {
         disposed = true;
+        snoozeClock.Stop();
+        snoozeClock.Tick -= CheckSnoozes;
         app.PropertyChanged -= Changed;
         session.PropertyChanged -= Changed;
         if (card is not null) card.PropertyChanged -= Changed;

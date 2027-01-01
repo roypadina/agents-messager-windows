@@ -20,6 +20,7 @@
     <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaDesign/PadinaDesign.csproj" />
     <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaKit/PadinaKit.csproj" />
     <InternalsVisibleTo Include="AgentsMessager.Windows.Tests" />
+    <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="CHANGELOG.md" />
   </ItemGroup>
   <!-- Update feed, its key and the relay for reports: given by a release build, empty in a build from source. -->
   <Import Project="../../external/PadinaDesignSystem/windows/PadinaKit.targets" />

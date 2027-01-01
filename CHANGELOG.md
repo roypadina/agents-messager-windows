@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Choose when a pop-up tells you about a new version: when it is out, once a week or never. The tray menu and Settings always show it, with the changes of every version you missed.
+- Drag pop-ups to move them. Snooze a message or use Later on an approval or file question to bring it back in 15 minutes, 1 hour or 4 hours.
+
 ## [0.6.2] - 2026-12-30
 
 ### Fixed

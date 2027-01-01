@@ -48,7 +48,7 @@ public sealed class FilePictures : IDisposable
         return to.ToArray();
     }
 
-    private static PDPopupContent Card(AppModel m, FileQuestion q, bool wide = false) => PopupCards.Files(q, m.AskedFiles.Count - 1, wide, (_, _) => { });
+    private static PDPopupContent Card(AppModel m, FileQuestion q, bool wide = false) => PopupCards.Files(q, m.AskedFiles.Count - 1, wide, (_, _) => { }, _ => { });
 
     private static void Popup(string name, AppModel m, FileQuestion q, bool wide = false)
     {

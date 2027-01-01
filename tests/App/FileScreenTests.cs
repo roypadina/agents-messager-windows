@@ -114,6 +114,54 @@ public sealed class FileScreenTests : World
         Assert.False(settings.OwnFolder);
     });
 
+    [Fact]
+    public Task FileSnoozeKeepsTheQuestionAndReviewOrHideCancelsTheWake() => UiThread.Run(async () =>
+    {
+        var f = await FileFixture();
+        var at = DateTimeOffset.UnixEpoch;
+        var m = new AppModel(f.Dana.Engine, f.Dana.Home, f.Dana.Gate, _ => { }, now: () => at);
+        Write(f, "march.csv");
+        Assert.True(await AgentSends(f, "march.csv"));
+        await m.Refresh();
+        var question = Assert.Single(m.AskedFiles);
+        var hour = TimeSpan.FromHours(1);
+        m.SnoozeFiles(question.Id, hour);
+        Assert.Null(m.FileCard);
+        Assert.True(m.NeedsYou);
+        Assert.Empty(await f.Dana.Engine.FileAllowances());
+        Assert.Equal(question.Id, Assert.Single(await f.Dana.Engine.FileQuestions()).Id);
+        at += hour;
+        await m.CheckPopupSnoozes();
+        Assert.Equal(question.Id, m.FileCard?.Id);
+
+        m.SnoozeFiles(question.Id, hour);
+        m.ReviewingFiles = question.Id;
+        m.ReviewFiles();
+        Assert.Null(m.Reviewed);
+        Assert.Equal(question.Id, m.FileCard?.Id);
+        m.HideFiles(question.Id);
+        at += hour;
+        await m.CheckPopupSnoozes();
+        Assert.Null(m.FileCard);
+
+        m.ReviewFiles();
+        m.SnoozeFiles(question.Id, hour);
+        m.HideFiles(question.Id);
+        at += hour;
+        await m.CheckPopupSnoozes();
+        Assert.Null(m.FileCard);
+
+        m.ReviewFiles();
+        m.SnoozeFiles(question.Id, hour);
+        await f.Dana.Engine.CancelSend(question.Id, "d1");
+        at += hour;
+        await m.CheckPopupSnoozes();
+        Assert.Null(m.FileCard);
+        await m.Refresh();
+        Assert.Empty(m.HiddenFiles);
+        Assert.Empty(m.AskedFiles);
+    });
+
     /// <summary>This once first and filled; more only for everyday files, and "all with" never as the filled button.</summary>
     [Fact]
     public Task FileQuestionOffers() => UiThread.Run(async () =>

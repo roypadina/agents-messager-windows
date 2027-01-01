@@ -93,21 +93,21 @@ public sealed class PanelPictures
         var twin = existing with { Twin = true };
         Save("approval-popup-twin", () => Approval(twin, 0), 468, 0);
         // Nothing to pick that would be saved for the shared id.
-        Assert.Equal(["Allow once", "Deny", "Copy ID", "Later"], PopupCards.Approval(twin, 0, _ => { }, Nothing, Nothing).Buttons!.Select(b => b.Text));
+        Assert.Equal(["Allow once", "Deny", "Copy ID", "Later"], PopupCards.Approval(twin, 0, _ => { }, Nothing, Nothing, _ => { }).Buttons!.Select(b => b.Text));
         Save("approval-popup-new-session", () => Approval(fresh, 0), 468, 0);
         var folder = fresh with { Change = ApprovalChange.Folder(@"C:\Projects\Clients and partners\2026\Contracts with the northern region\Drafts\Private") };
         Save("approval-popup-folder", () => Approval(folder, 0), 468, 0);
         // "Every agent" is behind a menu, says what it means, and has no filled button.
-        Assert.Equal(["Allow once", "Allow for…", "Always allow", "Every agent…", "Deny", "Copy ID", "Later"], PopupCards.Approval(existing, 0, _ => { }, Nothing, Nothing).Buttons.Select(b => b.Text));
-        Assert.Equal(["This session…", $"All sessions with {existing.With}…"], PopupCards.Approval(existing, 0, _ => { }, Nothing, Nothing).Buttons[3].Items!.Select(i => i!.Title));
-        Assert.Equal([$"All sessions with {existing.With}…"], PopupCards.Approval(fresh, 0, _ => { }, Nothing, Nothing).Buttons[2].Items!.Select(i => i!.Title));
+        Assert.Equal(["Allow once", "Allow for…", "Always allow", "Every agent…", "Deny", "Copy ID", "Later"], PopupCards.Approval(existing, 0, _ => { }, Nothing, Nothing, _ => { }).Buttons.Select(b => b.Text));
+        Assert.Equal(["This session…", $"All sessions with {existing.With}…"], PopupCards.Approval(existing, 0, _ => { }, Nothing, Nothing, _ => { }).Buttons[3].Items!.Select(i => i!.Title));
+        Assert.Equal([$"All sessions with {existing.With}…"], PopupCards.Approval(fresh, 0, _ => { }, Nothing, Nothing, _ => { }).Buttons[2].Items!.Select(i => i!.Title));
         foreach (var (name, scope) in new[] { ("session", ApprovalScope.Session(open)), ("person", ApprovalScope.EverySession(existing.Person!)) })
         {
-            var step = PopupCards.EveryAgent(existing, scope, _ => { }, Nothing, Nothing);
+            var step = PopupCards.EveryAgent(existing, scope, _ => { }, Nothing, Nothing, _ => { });
             Assert.Equal(["Back", "Allow every agent for…", "Always allow every agent", "Later"], step.Buttons.Select(b => b.Text));
             Assert.DoesNotContain(step.Buttons, b => b.Kind == PDButtonKind.Filled);
             Assert.Equal(ApprovalText.EveryAgent(scope, existing.Topic, existing.With), step.Note);
-            Save("wide-popup-" + name, () => PDPopup.MakeContent(PopupCards.EveryAgent(existing, scope, _ => { }, Nothing, Nothing)), 468, 0);
+            Save("wide-popup-" + name, () => PDPopup.MakeContent(PopupCards.EveryAgent(existing, scope, _ => { }, Nothing, Nothing, _ => { })), 468, 0);
         }
         Save("approval-status-popover", () => Panel(dana.Model), 400, 560);
         await dana.Model.Decide(existing, ApprovalChoice.Always);
@@ -196,7 +196,7 @@ public sealed class PanelPictures
         StatusPanelView.Build(model, Actions, Nothing, Nothing, expanded);
 
     private static FrameworkElement Approval(ApprovalRequest request, int more) =>
-        PDPopup.MakeContent(PopupCards.Approval(request, more, _ => { }, Nothing, Nothing));
+        PDPopup.MakeContent(PopupCards.Approval(request, more, _ => { }, Nothing, Nothing, _ => { }));
 
     internal static FrameworkElement Settings(SettingsModel model, string? output = null, string? message = null) =>
         KitPictures.Settings(model, output, message);

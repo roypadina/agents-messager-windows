@@ -14,18 +14,24 @@ public sealed class GuideTests
         var tour = GuidePages.Tour;
         Assert.Equal(["menu-bar", "pair", "agents", "sessions", "safe"], tour.Select(page => page.Id));
         Assert.Empty(GuideRules.Check(tour, GuidePages.News));
-        Assert.All(tour, page =>
+        Assert.All(tour.Concat(GuidePages.News), page =>
         {
             Assert.False(string.IsNullOrWhiteSpace(page.Title));
             Assert.False(string.IsNullOrWhiteSpace(page.Text));
-            Assert.Equal("0.6", page.Introduced);
-            Assert.Null(page.Updated);
-            Assert.Null(page.Changed);
             foreach (var words in new[] { page.Title, page.Text, page.Picture })
                 Assert.DoesNotMatch(new Regex(@"\b(?:Mac|menu[- ]bar|Touch ID|Dock|Finder)\b|⌘",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), words);
         });
-        Assert.Empty(GuidePages.News);
+        Assert.All(tour, page => Assert.Equal("0.6", page.Introduced));
+        var updatedTourPage = Assert.Single(tour, page => page.Updated is not null);
+        Assert.Equal("sessions", updatedTourPage.Id);
+        Assert.Equal("NEXT", updatedTourPage.Updated);
+        var news = Assert.Single(GuidePages.News);
+        Assert.Equal("update-notices", news.Id);
+        Assert.Equal("NEXT", news.Introduced);
+        Assert.Equal(updatedTourPage.Id, news.ShowInGuide);
+        Assert.Contains("## [Unreleased]", KitParts.ReadChangelog());
+        Assert.Contains("tray menu and Settings always show it", KitParts.ReadChangelog());
     }
 
     [Theory]
@@ -46,7 +52,7 @@ public sealed class GuideTests
     [Fact]
     public Task PicturesAreFreshAndInert() => WpfHost.Run(() =>
     {
-        foreach (var page in GuidePages.Tour)
+        foreach (var page in GuidePages.Tour.Concat(GuidePages.News))
         {
             var art = page.Art();
             Assert.NotSame(art, page.Art());

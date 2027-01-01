@@ -31,6 +31,7 @@ More about it: [About unsigned apps](https://support.microsoft.com/en-us/windows
 - Share files up to 25 MB each. Approve sends and saves as they happen or let the app
   remember your choice for a session or person.
 - End a session, block or remove a connection, or exclude folders from agent access.
+- Drag a pop-up to move it, or use **Snooze** on a message or **Later** on an approval or file question to bring it back if it is still waiting.
 
 ## Connect your agents
 
@@ -66,7 +67,8 @@ and the [approval rules](https://github.com/roypadina/agents-messager/blob/main/
 
 ## Update
 
-Right-click the tray icon and choose **Check for Updates**, or run the newest setup
+In **Settings → Updates**, choose **When it is out**, **Once a week** or **Never** for the pop-up about a new version.
+Right-click the tray icon and choose **Check for Updates…**, or run the newest setup
 from [Releases](https://github.com/roypadina/agents-messager-windows/releases). Automatic
 installation is off until you turn it on. During an update, running agent commands
 stay open and reconnect when the app comes back. If the updated app fails to start,
@@ -138,8 +140,8 @@ the exact JSON sent. Turning usage data off deletes the random ID and pending co
 
 The report contains the app ID, version and build, a random
 install ID, UTC day, Windows major version, CPU architecture, system language code,
-and an install-age range. It includes the install source, whether update checks
-and automatic installation are on, whether a version is skipped, and the IDs of
+and an install-age range. It includes the install source, whether update checks are off or when the update pop-up is shown,
+whether automatic installation is on or a version is skipped, and the IDs of
 other apps from the same developer that are installed. App settings cover ranges
 for the number of connections, open sessions and excluded folders, default or
 custom popup time and file save folder, and whether agent approvals, file sending,

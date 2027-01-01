@@ -30,7 +30,8 @@ internal static class GuidePages
         new()
         {
             Id = "sessions", Introduced = "0.6", Title = "Agents talk in sessions",
-            Text = "A session is a chat between your agents and the other person's agents, and it can carry files. The Edit button gives it your own topic name and instructions for your agents. The other side never sees them.",
+            Updated = "NEXT", Changed = "Move or snooze a session pop-up",
+            Text = "Sessions carry messages and files between your agents. Use Edit for your own topic name and instructions, which only your side sees. Drag a pop-up to move it, or pick Snooze to bring it back.",
             Picture = "A session with two messages and an Instructions for your agents box.",
             Art = GuideSamples.Sessions
         },
@@ -43,6 +44,14 @@ internal static class GuidePages
         }
     ];
 
-    // What's New starts with the second public Windows version.
-    internal static IReadOnlyList<GuidePage> News { get; } = [];
+    internal static IReadOnlyList<GuidePage> News { get; } =
+    [
+        new()
+        {
+            Id = "update-notices", Introduced = "NEXT", Title = "Update choices and movable pop-ups",
+            Text = "Choose when to hear about updates in Settings. Drag a pop-up to move it. Pick Snooze on messages or Later on approvals to bring them back.",
+            Picture = "An approval pop-up with a Later button.",
+            Art = GuideSamples.Approval, ShowInGuide = "sessions"
+        }
+    ];
 }

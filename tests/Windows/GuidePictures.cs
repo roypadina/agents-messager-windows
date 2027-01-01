@@ -13,7 +13,12 @@ public sealed class GuidePictures
     [Theory]
     [MemberData(nameof(Pages))]
     public Task Page(int index) => WpfHost.Run(() => WpfHost.Save("guide-" + GuidePages.Tour[index].Id,
-        () => PDWindow.Frame(PDWindowBar.Plain("Agents Messager Guide"), View(index)), 560, 0));
+        () => PDWindow.Frame(PDWindowBar.Plain("Agents Messager Guide"), View(GuidePages.Tour, index, news: false)), 560, 0));
+
+    [Fact]
+    public Task UpdateNotices() => WpfHost.Run(() => WpfHost.Save("guide-update-notices",
+        () => PDWindow.Frame(PDWindowBar.Plain("What's New"), View(GuidePages.News, 0, news: true)), 560, 0,
+        explicitLightSuffix: true));
 
     [Fact]
     public Task FirstWindow() => WpfHost.Run(() =>
@@ -36,16 +41,16 @@ public sealed class GuidePictures
     }
 
     // The kit's view is internal. Use it here so screenshots include the copy, dots and navigation.
-    private static FrameworkElement View(int index)
+    private static FrameworkElement View(IReadOnlyList<GuidePage> pages, int index, bool news)
     {
         const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         var kit = typeof(Guide).Assembly;
         var labelType = kit.GetType("PadinaKit.GuideLabel", throwOnError: true)!;
-        var labels = Array.CreateInstance(labelType, GuidePages.Tour.Count);
+        var labels = Array.CreateInstance(labelType, pages.Count);
         for (var i = 0; i < labels.Length; i++)
             labels.SetValue(Activator.CreateInstance(labelType, any, null, [null, null], null), i);
         var viewType = kit.GetType("PadinaKit.GuideView", throwOnError: true)!;
         return (FrameworkElement)Activator.CreateInstance(viewType, any, null,
-            ["Agents Messager", GuidePages.Tour, labels, index, false, (Action)(() => { }), (Action<string>)(_ => { })], null)!;
+            ["Agents Messager", pages, labels, index, news, (Action)(() => { }), (Action<string>)(_ => { }), null], null)!;
     }
 }

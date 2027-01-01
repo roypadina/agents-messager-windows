@@ -53,6 +53,43 @@ public sealed class ApprovalTests : World
     });
 
     [Fact]
+    public Task ApprovalSnoozeKeepsTheRequestAndReviewCancelsTheWake() => UiThread.Run(async () =>
+    {
+        var (dana, _) = await ApprovalFixture();
+        var at = DateTimeOffset.UnixEpoch;
+        var m = new AppModel(dana.Engine, dana.Home, dana.Gate, _ => { }, now: () => at);
+        await m.Refresh();
+        var request = Assert.Single(m.Approvals);
+        var fifteen = TimeSpan.FromMinutes(15);
+        m.SnoozeApproval(request.Id, fifteen);
+        Assert.Null(m.ApprovalCard);
+        Assert.True(m.NeedsYou);
+        Assert.Empty(await dana.Engine.SavedApprovals());
+        Assert.Equal(request.Id, Assert.Single(await dana.Engine.ApprovalRequests()).Id);
+        at += TimeSpan.FromHours(1);
+        await m.CheckPopupSnoozes();
+        Assert.Equal(request.Id, m.ApprovalCard?.Id);
+
+        m.SnoozeApproval(request.Id, fifteen);
+        m.ReviewApprovals();
+        Assert.Equal(request.Id, m.ApprovalCard?.Id);
+        m.HideApproval(request.Id);
+        at += fifteen;
+        await m.CheckPopupSnoozes();
+        Assert.Null(m.ApprovalCard);
+
+        m.ReviewApprovals();
+        m.SnoozeApproval(request.Id, fifteen);
+        await dana.Engine.DecideApproval(request.Id, ApprovalChoice.Deny);
+        at += fifteen;
+        await m.CheckPopupSnoozes();  // the engine has answered it even before the UI refreshes
+        Assert.Null(m.ApprovalCard);
+        await m.Refresh();
+        Assert.Empty(m.HiddenApprovals);
+        Assert.Empty(m.Approvals);
+    });
+
+    [Fact]
     public void TheWordsOfARequest()
     {
         var r = new ApprovalRequest("r", "s", "t", "claude", "invoices\u202E-agent", UserFolder("Projects"), "c", "Export", "Noam", true, DateTimeOffset.UtcNow, "9f3c1a77-5b2e");

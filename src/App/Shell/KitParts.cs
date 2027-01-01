@@ -52,7 +52,7 @@ internal sealed class KitParts : IDisposable
             // Not "ran before": a name set by command never showed the switch, and 0.6.1 did not note that it had.
             AwaitingWelcome = store.Flag(SwitchShown) != true,
         };
-        Guide = new(App, store, new(GuidePages.Tour, GuidePages.News, () => !begun || guideWaits()));
+        Guide = new(App, store, new(GuidePages.Tour, GuidePages.News, () => !begun || guideWaits(), Changelog: ReadChangelog()));
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
         Cards = new(App, store, Usage, new("https://ko-fi.com/roypadina"), Build, () => UsageFacts.Diagnostics(model.Counts),
             supporterNote: SupporterNote);
@@ -74,6 +74,14 @@ internal sealed class KitParts : IDisposable
     internal UsageData Usage { get; }
     internal Guide Guide { get; }
     internal ContactCards Cards { get; }
+
+    internal static string ReadChangelog()
+    {
+        using var stream = typeof(KitParts).Assembly.GetManifestResourceStream("CHANGELOG.md")
+            ?? throw new InvalidOperationException("CHANGELOG.md was not embedded.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 
     internal static KitApp Describe(Home home) =>
         KitApp.From(typeof(KitParts).Assembly, "Agents Messager", Slug, Repository, home.Path);
@@ -116,7 +124,7 @@ internal sealed class KitParts : IDisposable
         MakeWay();
         if (App.CanUpdate)
         {
-            if (Updater.State.Version is not null) UpdateMenu.Entry(Updater).Run?.Invoke();
+            if (Updater.OfferedVersion is not null) UpdateMenu.Entry(Updater).Run?.Invoke();
             else _ = Updater.CheckNow();
         }
         else PanelParts.OpenReleases(model);
