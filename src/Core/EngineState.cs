@@ -170,6 +170,7 @@ internal sealed record SessRec
     public required SessionInfo Info { get; init; }
     public required ImmutableDictionary<string, long> Joined { get; init; }  // Chat to read sequence.
     public bool? Hooked { get; init; }
+    public bool? HookId { get; init; }  // with Hooked: a hook told its ID
 }
 
 internal sealed record DormRec

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -33,6 +34,7 @@ internal sealed class TranscriptView : Grid
     private readonly Line[] heading;
     private readonly Action<string> copy;
     private readonly Dictionary<string, Task<BitmapSource?>> pictures = [];  // of saved files, by path: a row is drawn again each time it scrolls into view
+    private readonly Dictionary<string, (string Why, long At)> warned = [];  // by message and file: its warning, and since when Save Anyway stands there
     private FileActions? files;
     private IReadOnlyList<TranscriptRow> transcript = [];
     private Chat? chat;
@@ -379,7 +381,16 @@ internal sealed class TranscriptView : Grid
                 Task<BitmapSource?>? picture = null;
                 if (row is { Path: { } path, Kind: FileKind.Picture } && !pictures.TryGetValue(path, out picture))
                     pictures[path] = picture = Task.Run(() => FilePreview.Of(path));
-                body.Children.Add(FileViews.Card(row, Shown.Plain(who), () => files?.Save(msg.Id, file), () => files?.Refuse(msg.Id, row.Id), files is { } f ? f.Reveal : _ => { }, picture));
+                var key = msg.Id + "|" + row.Id;  // the sender picks a file's ID
+                if (file.Mark?.Why is { } why && (!warned.TryGetValue(key, out var old) || old.Why != why))
+                    warned[key] = (why, Stopwatch.GetTimestamp());
+                void Save()
+                {
+                    // The second click of a double click on Save is no yes to the warning that came up under it.
+                    if (file.Mark?.Why is null || HistorySheetGuard.AcceptsMouse(Stopwatch.GetElapsedTime(warned[key].At)))
+                        files?.Save(msg.Id, file);
+                }
+                body.Children.Add(FileViews.Card(row, Shown.Plain(who), Save, () => files?.Refuse(msg.Id, row.Id), files is { } f ? f.Reveal : _ => { }, picture));
             }
         body.Children.Add(new PDFlow(5,
             Text("Sent " + Transcript.Clock(msg.Ts), PDFont.Small, PDColor.SecondaryInk),

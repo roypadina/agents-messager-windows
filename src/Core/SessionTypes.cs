@@ -146,6 +146,10 @@ internal sealed record SessionState
     /// <summary>Per chat, the approval the log already names for this session.</summary>
     public ImmutableDictionary<string, string> Ways { get; init; } = ImmutableDictionary<string, string>.Empty;
     public ImmutableDictionary<string, ApprovalChoice> Permits { get; init; } = ImmutableDictionary<string, ApprovalChoice>.Empty;
+    /// <summary>A start or stop hook told its ID: that one counts, not what an MCP server still has from before a /clear.</summary>
+    public bool HookId { get; init; }
+    /// <summary>When its MCP connection closed while its process lives on.</summary>
+    public DateTimeOffset? Parted { get; init; }
     public ImmutableList<string> Notices { get; init; } = [];
     public Waiter<HookWaitResult>? HookWaiter { get; init; }
     public ImmutableDictionary<string, Waiter<ImmutableList<ChatMsg>>> ReadWaiters { get; init; } =

@@ -117,6 +117,7 @@ public sealed class AgentHost
             Bind(conn, now);
             info = now;
         }
+        await Engine.Speaks(info.Id, info.Stable);
 
         var r = await Tools.Run(name, o["args"] as JsonObject ?? new JsonObject(), info, Engine, cancellationToken);
         lock (Gate)

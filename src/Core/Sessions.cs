@@ -71,7 +71,7 @@ public sealed partial class Engine
     // SessionStart context uses current settings so a compact or clear gets them again.
     public Task<string?> HookStart(SessionInfo info, bool ctx = false) => On<string?>(() =>
     {
-        Upsert(info, hooked: true);
+        Upsert(info, hooked: true, hookId: HasOwnId(info));
         if (!ctx || !Sessions.TryGetValue(info.Id, out var st)) return null;
         st = st with { CtxHooks = true };
         var output = new List<string>();
@@ -151,7 +151,20 @@ public sealed partial class Engine
         foreach (var id in ended) NotifyRequestEnded(id, RequestEnd.Left);
     }
 
-    internal bool Upsert(SessionInfo i, bool mcp = false, bool hooked = false)
+    /// <summary>An ID that is only the session's name (AGENTS_MESSAGER_SESSION) does not tell its threads apart.</summary>
+    private static bool HasOwnId(SessionInfo i) => i.Stable is not null && i.Stable != i.Id;
+
+    /// <summary>
+    /// Two threads of one process can share a name, each with its own MCP server: a call counts for the thread it comes from, not for the last one
+    /// that said hello. Where a hook tells the ID, a server's own may be from before a /clear.
+    /// </summary>
+    public Task Speaks(string sid, string? stable) => On(() =>
+    {
+        if (Sessions.TryGetValue(sid, out var st) && !st.HookId && stable is not null && stable != st.Info.Stable)
+            Upsert(st.Info with { Stable = stable });
+    });
+
+    internal bool Upsert(SessionInfo i, bool mcp = false, bool hooked = false, bool hookId = false)
     {
         DropDeadHookSessions(except: i.Id);
         if (OperatingSystem.IsWindows() && i.Pid is > 1 && Sessions.TryGetValue(i.Id, out var prior) &&
@@ -168,13 +181,22 @@ public sealed partial class Engine
             // What was asked and allowed belongs to another session. An ID that is only the name says nothing about which one it is.
             var moved = fresh && (i.Stable is null || i.Stable == i.Id || i.Stable != st.Info.Stable);
             if (fresh)
-                st = st with { Denied = [] };
+                // Nor is the new one known to have hooks.
+                st = st with { Denied = [], Hooked = false, CtxHooks = false, HookId = false, Info = st.Info with { Agent = i.Agent } };
+            if (mcp && st.Parted is { } parted)
+            {
+                // A yes that was not used yet waits out a short break, only for surely the same process and session. Otherwise the user is asked again.
+                var same = i.Pid is not null && i.Pid == st.Info.Pid && HasOwnId(i) && i.Stable == st.Info.Stable;
+                if (!same || (Clock() - parted).TotalSeconds is not (>= 0 and <= 60))
+                    st = st with { Permits = ImmutableDictionary<string, ApprovalChoice>.Empty };
+                st = st with { Parted = null };
+            }
             var info = st.Info with { Cwd = i.Cwd, Pid = i.Pid ?? st.Info.Pid, Name = i.Name ?? st.Info.Name,
                 Title = i.Title ?? st.Info.Title };
             var lastSeen = Clock();
             var learned = false;
             // The MCP server's env id goes stale on /clear. Once a hook reports it, hooks win. Without hooks the last one counts (a thread switch).
-            if ((fresh || (i.Stable is not null && (hooked || !st.Hooked || info.Stable is null))) && info.Stable != i.Stable)
+            if ((fresh || (i.Stable is not null && (hooked || !st.HookId || info.Stable is null))) && info.Stable != i.Stable)
             {
                 moved |= info.Stable is not null;
                 info = info with { Stable = i.Stable };
@@ -182,6 +204,13 @@ public sealed partial class Engine
             }
             if (fresh || moved)
                 st = st with { AllowedOnce = [], Permits = ImmutableDictionary<string, ApprovalChoice>.Empty };  // a no stays on the same process
+            if (moved && ApprovalOn)
+            {
+                foreach (var waiter in st.ReadWaiters.Values) waiter.Cont.SetResult([]);  // what comes now is not for the one that waited
+                st = st with { ReadWaiters = st.ReadWaiters.Clear() };
+            }
+            if (hookId && !st.HookId)
+                (st, learned) = (st with { HookId = true }, true);
             foreach (var spec in i.Wake)
             {
                 if (info.Wake.Contains(spec)) continue;
@@ -197,7 +226,7 @@ public sealed partial class Engine
         else
         {
             st = new SessionState { Info = i, Excluded = IsExcluded(i.Cwd), Mcp = mcp,
-                Hooked = hooked, Name = i.Name, LastSeen = Clock() };
+                Hooked = hooked, HookId = hookId, Name = i.Name, LastSeen = Clock() };
             TrackSessionProcess(i);
             // A resumed agent takes over the dormant joins. Closed chats are never taken back.
             if (DormantKey(i) is { } key && Dormant.Remove(key, out var dormant))
@@ -224,7 +253,7 @@ public sealed partial class Engine
 
     internal HookStopResult HookStopCore(SessionInfo info, bool ctx = false)
     {
-        if (!Upsert(info, hooked: true)) return new HookStopResult(false, null);
+        if (!Upsert(info, hooked: true, hookId: HasOwnId(info))) return new HookStopResult(false, null);
         if (ctx) Sessions[info.Id] = Sessions[info.Id] with { CtxHooks = true };
         var bells = TakeForReply(info.Id);
         return bells.IsEmpty ? new HookStopResult(false, null) : new HookStopResult(true, string.Join('\n', bells));
@@ -263,7 +292,7 @@ public sealed partial class Engine
         {
             // Only the MCP connection closed. Keep the hooks and joins while the agent lives.
             foreach (var waiter in st.ReadWaiters.Values) waiter.Cont.SetResult([]);
-            Sessions[sid] = st with { ReadWaiters = st.ReadWaiters.Clear(), Mcp = false, AllowedOnce = [] };
+            Sessions[sid] = st with { ReadWaiters = st.ReadWaiters.Clear(), Mcp = false, AllowedOnce = [], Parted = Clock() };
             return;
         }
         DropSession(st);
@@ -335,7 +364,8 @@ public sealed partial class Engine
         {
             Info = st.Info,
             Joined = st.Joined.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.ReadSeq),
-            Hooked = st.Hooked ? true : null
+            Hooked = st.Hooked ? true : null,
+            HookId = st.Hooked ? st.HookId : null
         } });
     }
 
@@ -361,7 +391,7 @@ public sealed partial class Engine
         foreach (var r in S.Sess.Values.ToArray())
         {
             var st = new SessionState { Info = r.Info, Excluded = IsExcluded(r.Info.Cwd), Name = r.Info.Name,
-                Hooked = r.Hooked == true, LastSeen = Clock(), Joined = RestoreJoins(r.Joined) };
+                Hooked = r.Hooked == true, HookId = r.HookId ?? r.Hooked == true, LastSeen = Clock(), Joined = RestoreJoins(r.Joined) };
             if (st.Joined.IsEmpty || (r.Info.Pid is null && !st.IsTransient))
             {
                 Forget(r.Info.Id);

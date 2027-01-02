@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -344,6 +345,49 @@ public sealed class MainPictures
             root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             root.UpdateLayout();
         }
+    });
+
+    /// <summary>"Save" turns into "Save Anyway" under the pointer when the file is not what its name says.</summary>
+    [Fact]
+    public Task TheSecondClickOnSaveDoesNotReachSaveAnyway() => WpfHost.Run(async () =>
+    {
+        var file = new FileItem { Ref = new FileRef { Id = "f", Name = "pic.png", Size = 20, Sha = "s", Key = "k" }, Name = "pic.png" };
+        Chat With(FileItem f, int seq = 1) => new()
+        {
+            Info = new ChatInfo { Id = "c", Salt = "s", Members = [], Title = "Files" }, With = "k", State = ChatState.Open, CreatedAt = 0,
+            Messages = [Msg(seq, false, "claude", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "A picture.") with { Files = [f] }]
+        };
+        var saved = new List<string?>();
+        var actions = new FileActions(ImmutableDictionary<string, FileProgress>.Empty, true, (_, f) => saved.Add(f.Mark?.Why), (_, _) => { }, _ => { });
+        var transcript = new TranscriptView(With(file), "Dana", null, _ => { }, openAll: true, files: actions);
+        var root = new Border { Width = 560, Height = 480, Child = transcript };
+        using var source = new HwndSource(new HwndSourceParameters("Save test")
+        {
+            Width = 560, Height = 480, PositionX = -32000, PositionY = -32000, WindowStyle = unchecked((int)0x80000000)
+        }) { RootVisual = root };
+        void Click(string name)
+        {
+            root.Measure(new Size(560, 480));
+            root.Arrange(new Rect(0, 0, 560, 480));
+            root.UpdateLayout();
+            root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var button = LiveFocus.Descendants(transcript).OfType<PDButton>().Single(b => AutomationProperties.GetAutomationId(b) == "save-f");
+            Assert.Equal(name, AutomationProperties.GetName(button));
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+
+        Click("Save");
+        Assert.Equal([null], saved);  // one click is enough
+        var warned = file with { Mark = new FileMark { Msg = "m", Id = "f", State = "waiting", Why = "its content does not fit its name" } };
+        transcript.SetChat(With(warned), "Dana", null, actions);
+        Click("Save Anyway");
+        Assert.Single(saved);  // the second click of a double click
+        await Task.Delay(750);
+        Click("Save Anyway");
+        Assert.Equal([null, warned.Mark!.Why], saved);
+        transcript.SetChat(With(warned, seq: 2), "Dana", null, actions);  // another message whose sender gave its file the same ID
+        Click("Save Anyway");
+        Assert.Equal(2, saved.Count);
     });
 
     /// <summary>The Revoke buttons in the tray panel with this session's agents shown.</summary>
