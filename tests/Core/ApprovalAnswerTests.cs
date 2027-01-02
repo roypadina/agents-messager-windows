@@ -97,7 +97,7 @@ public sealed class ApprovalAnswerTests : EngineTestCase
             Assert.False(await May(b, chat));
             var asked = await Only(b);
             old.Kill();
-            await old.WaitForExitAsync(TestContext.Current.CancellationToken);
+            old.WaitForExit();  // the async one can return before Windows says that the process is gone
             await b.E.Hello(Agent(stable: "other", pid: Environment.ProcessId));
             await Assert.ThrowsAsync<AMError>(() => b.E.DecideApproval(asked, ApprovalChoice.Always));
             Assert.False(await May(b, chat));
@@ -150,7 +150,7 @@ public sealed class ApprovalAnswerTests : EngineTestCase
             Assert.False(await May(b, chat));
             var asked = await Only(b);
             old.Kill();
-            await old.WaitForExitAsync(TestContext.Current.CancellationToken);
+            old.WaitForExit();  // the async one can return before Windows says that the process is gone
             await b.E.Hello(Agent(stable: after, pid: Environment.ProcessId));
             await Assert.ThrowsAsync<AMError>(() => b.E.DecideApproval(asked, ApprovalChoice.Always));
             Assert.Equal(RequestEnd.Moved, ends[asked.Id]);
