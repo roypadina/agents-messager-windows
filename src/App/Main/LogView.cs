@@ -9,7 +9,7 @@ namespace AgentsMessager.App;
 
 internal sealed class LogView : Grid
 {
-    public LogView(AppModel model)
+    public LogView(AppModel model, Action? showHistory = null)
     {
         var field = Field("Filter", model.LogFilter, "Filter");
         field.TextChanged += (_, _) => model.LogFilter = field.Text;
@@ -19,13 +19,19 @@ internal sealed class LogView : Grid
             return field;
         });
         var clear = new PDButton("Clear all history and log…", () => model.Confirming = new ConfirmAction.ClearAll(),
-            $"Delete every message and this log from {Words.ThisDevice}", small: true, glyph: PDGlyph.Delete);
+            $"Delete every message, Notification History and this log from {Words.ThisDevice}", small: true, glyph: PDGlyph.Delete);
+        var history = new PDButton(HistoryDisplay.Title, () => showHistory?.Invoke(),
+            "Open Notification History", small: true, glyph: PDGlyph.History);
+        var error = new Live<string>(model, () => model.HistoryClearProblem ?? "", problem => problem.Length == 0
+            ? new Border { Visibility = Visibility.Collapsed }
+            : new PDBanner(problem, action: PDButton.OnlyIcon(PDGlyph.Close, "Dismiss", () => model.HistoryClearProblem = null)));
         var commands = new Grid();
         commands.ColumnDefinitions.Add(new ColumnDefinition());
         commands.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         commands.Children.Add(filter);
-        SetColumn(clear, 1);
-        commands.Children.Add(clear.Margin(10));
+        var buttons = new PDFlow(7, history, clear).Margin(10);
+        SetColumn(buttons, 1);
+        commands.Children.Add(buttons);
         var trail = V(3);
         var fold = new PDFold("Audit trail: who cleared history or acted for you (never the text)", [trail.Margin(38, 0, 12, 9)], open: true, PDRole.Quiet, MainParts.ListGlyph);
         if (fold.Children[0] is FrameworkElement toggle) toggle.Tip("Show the newest five");
@@ -72,7 +78,7 @@ internal sealed class LogView : Grid
             }
             return scroll;
         });
-        Children.Add(Fill(list, top: V(8, commands, liveAudit).Margin(0, 0, 0, 8)).Margin(16, 16, 16, 16));
+        Children.Add(Fill(list, top: V(8, commands, V(0, error, liveAudit)).Margin(0, 0, 0, 8)).Margin(16, 16, 16, 16));
     }
 
     private static string AuditText(AuditEntry a)

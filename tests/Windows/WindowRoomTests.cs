@@ -35,6 +35,7 @@ public sealed class WindowRoomTests
                 model.Tab = tab;
                 return new MainWindow(model);
             }, window => ((MainWindow)window).CloseForShutdown());
+        OnEveryScreen("history", () => new NoticeHistoryWindow(new NoticeHistoryPage(new NoticeFeed(new NoticeHistory(null)))));
         OnEveryScreen("files", () => new PDWindow("Files to send", FileLookWindow.Build([]), 640, 560));
 
         var name = $@"Software\am-test-{Guid.NewGuid():N}";

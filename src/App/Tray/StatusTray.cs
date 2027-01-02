@@ -65,6 +65,7 @@ internal sealed class StatusTray : IDisposable
         new("Connections…", () => actions.Tab(MainTab.Connections)),
         new("Add connection…", actions.Add),
         new("Log…", () => actions.Tab(MainTab.Log)),
+        .. (actions.History is { } history ? new[] { new PDMenuEntry(HistoryDisplay.Title, history, "Ctrl+Y", PDGlyph.History) } : []),
         null,
         update,
         null,
@@ -107,6 +108,7 @@ internal sealed class StatusTray : IDisposable
         var actionsInside = actions with
         {
             Tab = tab => Run(() => actions.Tab(tab)), Add = () => Run(actions.Add),
+            History = () => Run(() => actions.History?.Invoke()),
             Settings = () => Run(actions.Settings), About = () => Run(actions.About), Quit = () => Run(actions.Quit),
             CheckForUpdate = () => Run(actions.CheckForUpdate ?? (() => PanelParts.OpenReleases(model))),
         };
@@ -115,7 +117,7 @@ internal sealed class StatusTray : IDisposable
         var width = Math.Max(1, Math.Min(400, room.Width - 24));
         content.Measure(new Size(width, Math.Max(1, room.Height - 24)));
         panel = new PDPanelWindow(width, Math.Ceiling(content.DesiredSize.Height)) { Content = content };
-        PanelParts.WindowKeys(panel, actionsInside.Settings);
+        PanelParts.WindowKeys(panel, actionsInside.Settings, history: actionsInside.History);
         var shownAt = Stopwatch.GetTimestamp();
         panel.Closed += (_, _) =>
         {
@@ -142,4 +144,4 @@ internal sealed class StatusTray : IDisposable
 }
 
 internal sealed record WindowActions(Action<MainTab> Tab, Action Add, Action Settings, Action About, Action Quit,
-    bool CanUpdate = false, Action? CheckForUpdate = null, Action? ReportBug = null);
+    bool CanUpdate = false, Action? CheckForUpdate = null, Action? ReportBug = null, Action? History = null);

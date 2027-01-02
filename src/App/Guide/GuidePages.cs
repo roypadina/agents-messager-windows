@@ -52,6 +52,13 @@ internal static class GuidePages
             Text = "Choose when to hear about updates in Settings. Drag a pop-up to move it. Pick Snooze on messages or Later on approvals to bring them back.",
             Picture = "An approval pop-up with a Later button.",
             Art = GuideSamples.Approval, ShowInGuide = "sessions"
+        },
+        new()
+        {
+            Id = "notification-history", Introduced = "NEXT", Title = "Notification History",
+            Text = "Pick Notification History in the tray menu, or press Ctrl+Y, to see every pop-up and what happened to it. Nothing is allowed or sent from there: Review brings a waiting request back as its normal card. Settings says how many days it keeps.",
+            Picture = "An approval request in the history with its steps and a Review button.",
+            Art = GuideSamples.History, ShowInGuide = "safe"
         }
     ];
 }

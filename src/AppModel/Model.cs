@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using PadinaKit;
 
 namespace AgentsMessager.App;
 
@@ -24,7 +25,7 @@ public abstract record ConfirmAction
 /// Everything the main window and the tray panel show. Reads the Engine; every action goes through it and then reloads.
 /// Lives on the window's thread, like the other models here: start every call there, and each await comes back to it.
 /// </summary>
-public sealed class AppModel : Observable
+public sealed partial class AppModel : Observable
 {
     public Engine Engine { get; }
     public Home Home { get; }
@@ -240,6 +241,7 @@ public sealed class AppModel : Observable
         foreach (var c in Connections)
             if (await Engine.IsOwnComputer(c.Key)) own.Add(c.Key);
         OwnComputers = own.ToImmutable();
+        ReconcileNotices();
         await ApprovalsChanged();
         Compat = await Engine.Compat();
         Audit = await Engine.AuditTrail();
@@ -407,7 +409,10 @@ public sealed class AppModel : Observable
 
     // MARK: Pairing sheets
 
-    private PairingModel MakePairingModel() => new(Engine, Copy, presence, copyHtml, now, Refresh);
+    private PairingModel MakePairingModel() => new(Engine, Copy, presence, copyHtml, now, Refresh)
+    {
+        Rejected = id => EndPairingNotice(id, NoticeWhat.Acted, NoticeWho.You, "denied")
+    };
 
     public void AddConnection(string invite = "")
     {
@@ -434,11 +439,12 @@ public sealed class AppModel : Observable
     }
 
     /// <summary>Opens the code / progress sheet of a pairing already in progress.</summary>
-    public void Review(PairingInfo p)
+    public void Review(PairingInfo p, bool fromHistory = false, bool fromCard = false)
     {
         // An invite sheet that is still open gives way: its link was just used, and it stays under Open invites.
         if (Pairing is { Step: not PairingStep.Invite }) return;
         var m = MakePairingModel();
+        (m.FromHistory, m.FromCard) = (fromHistory, fromCard);
         m.Show(p);
         Pairing = m;
     }
@@ -460,10 +466,10 @@ public sealed class AppModel : Observable
     public ImmutableList<AllowedAgent> AllowedIn(string chat) => [.. Allowed.Where(a => a.ChatId == chat)];
     public Task RevokeAllowed(AllowedAgent a) => Run(() => Engine.RevokeAllowed(a.Id));
     public WideApproval? WideFor(ApprovalScope scope) => Wide.Find(w => w.Scope == scope);
-    public async Task<bool> AllowEveryAgent(ApprovalScope scope, double? seconds)
+    public async Task<bool> AllowEveryAgent(ApprovalScope scope, double? seconds, string? noticeRequestId = null)
     {
         var done = false;
-        await Run(async () => { await Engine.AllowEveryAgent(scope, seconds); done = true; });
+        await Run(async () => { await Engine.AllowEveryAgent(scope, seconds, noticeRequestId); done = true; });
         return done;
     }
     public Task RevokeEveryAgent(WideApproval w) => Run(() => Engine.RevokeEveryAgent(w.Id));
@@ -473,11 +479,14 @@ public sealed class AppModel : Observable
     public void HideApproval(string id)
     {
         approvalSnoozes.Cancel(id);
+        if (Guid.TryParse(id, out var notice)) Notices?.Step(notice, NoticeWhat.Acted, NoticeWho.You, "later");
         HiddenApprovals = HiddenApprovals.Add(id);
     }
 
     internal void SnoozeApproval(string id, TimeSpan duration)
     {
+        var time = now?.Invoke() ?? DateTimeOffset.UtcNow;
+        if (Guid.TryParse(id, out var notice)) Notices?.Step(notice, NoticeWhat.Snoozed, NoticeWho.You, at: time, until: time + duration);
         approvalSnoozes.Later(id, duration, () => HiddenApprovals = HiddenApprovals.Remove(id),
             async () => (await Engine.ApprovalRequests()).Any(r => r.Id == id));
         HiddenApprovals = HiddenApprovals.Add(id);
@@ -499,16 +508,20 @@ public sealed class AppModel : Observable
     public FileQuestion? FileCard => ApprovalCard is not null || Reviewed is not null ? null : AskedFiles.Find(q => !HiddenFiles.Contains(q.Id));
     /// <summary>A question with more files than the pop-up can show: it is answered in a sheet of the main window.</summary>
     public string? ReviewingFiles { get; set => Set(ref field, value); }
+    private ImmutableHashSet<string> AnsweringFiles { get; set => Set(ref field, value); } = [];
     public FileQuestion? Reviewed => AskedFiles.Find(q => q.Id == ReviewingFiles);
     public FileQuestion? OwnSend => FileQuestions.Find(q => q.Use == FileUse.Send && q.Name is null);
     public void HideFiles(string id)
     {
         fileSnoozes.Cancel(id);
+        if (Notices is { } notices) notices.Step(NoticeHistory.Id(id), NoticeWhat.Acted, NoticeWho.You, "later");
         HiddenFiles = HiddenFiles.Add(id);
     }
 
     internal void SnoozeFiles(string id, TimeSpan duration)
     {
+        var time = now?.Invoke() ?? DateTimeOffset.UtcNow;
+        if (Notices is { } notices) notices.Step(NoticeHistory.Id(id), NoticeWhat.Snoozed, NoticeWho.You, at: time, until: time + duration);
         fileSnoozes.Later(id, duration, () => HiddenFiles = HiddenFiles.Remove(id),
             async () => (await Engine.FileQuestions()).Any(q => q.Id == id && (q.Use == FileUse.Save || q.Name is not null)));
         HiddenFiles = HiddenFiles.Add(id);
@@ -529,8 +542,13 @@ public sealed class AppModel : Observable
     public async Task Answer(FileQuestion q, bool yes)
     {
         var ids = q.Items.ConvertAll(i => i.Id);
-        await Run(() => q.Use == FileUse.Send ? Engine.AnswerSend(q.Id, yes)
-            : yes ? Engine.SaveFiles(q.Chat, q.Message!, ids) : Engine.RefuseFiles(q.Chat, q.Message!, ids));
+        AnsweringFiles = AnsweringFiles.Add(q.Id);
+        try
+        {
+            await Run(() => q.Use == FileUse.Send ? Engine.AnswerSend(q.Id, yes)
+                : yes ? Engine.SaveFiles(q.Chat, q.Message!, ids) : Engine.RefuseFiles(q.Chat, q.Message!, ids));
+        }
+        finally { AnsweringFiles = AnsweringFiles.Remove(q.Id); }
         // The same question can come back ("there is a key in it"): then the pop-up asks, the sheet may have no window any more.
         if (ReviewingFiles == q.Id) ReviewingFiles = null;
     }
@@ -681,6 +699,11 @@ public sealed class PairingModel : Observable
     public string Alias { get; set => Set(ref field, value); } = "";
     public bool Busy { get; set => Set(ref field, value); }
     public string? Error { get; set => Set(ref field, value); }
+    internal bool FromHistory { get; set; }
+    internal bool FromCard { get; set; }
+    internal bool NoticeShowing { get; set => Set(ref field, value); }
+    internal bool Rejecting { get; private set; }
+    internal Action<string> Rejected { get; set; } = _ => { };
     private string peerName = "";
 
     public PairingModel(Engine engine, Action<string> copy, IUserPresence presence, Action<string, string>? copyHtml = null,
@@ -770,8 +793,14 @@ public sealed class PairingModel : Observable
         if (Info is not { } i) return;
         await Run(async () =>
         {
-            await Engine.RejectPairing(i.Id);
-            return new PairingStep.Done($"Pairing with {peerName} cancelled.");
+            Rejecting = true;
+            try
+            {
+                await Engine.RejectPairing(i.Id);
+                Rejected(i.Id);
+                return new PairingStep.Done($"Pairing with {peerName} cancelled.");
+            }
+            finally { Rejecting = false; }
         });
     }
 }
@@ -789,6 +818,62 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
     private readonly Queue<Item> ready = new();
     private bool showingReady;
     private long presentation;
+    internal long Presentation => presentation;
+    internal Notices? Notices { get; set; }
+    private readonly Dictionary<string, Guid> noticeIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> missed = new(StringComparer.Ordinal);
+    internal Guid NoticeId(string chat)
+    {
+        if (!noticeIds.TryGetValue(chat, out var id)) noticeIds.Add(chat, id = Guid.NewGuid());
+        return id;
+    }
+    internal void PresentNotice(Item item)
+    {
+        if (Current == item && Notices is { } notices) notices.Present(App.Notices.Session(NoticeId(item.ChatId), item));
+    }
+
+    internal Func<string, Item?> DescribeNotice { get; init; } = _ => null;
+
+    private void Wait(string chat)
+    {
+        var old = next;
+        next = chat;
+        if (old is null || old == chat || Notices is null || !missed.Add(old)) return;
+        var at = now?.Invoke() ?? DateTimeOffset.UtcNow;
+        if (DescribeNotice(old) is { } item) RecordMissed(item, at);
+        else _ = RecordMissedAfterRead(old, at);
+    }
+
+    private void RecordMissed(Item item, DateTimeOffset at)
+    {
+        Notices?.Begin(App.Notices.Session(NoticeId(item.ChatId), item) with
+        {
+            Steps = [new(at, NoticeWhat.NotShown, NoticeWho.App, "busy")]
+        });
+    }
+
+    private async Task RecordMissedAfterRead(string chat, DateTimeOffset at)
+    {
+        try
+        {
+            if (await ReadItem(chat, includeClosed: true) is { } item) RecordMissed(item, at);
+        }
+        catch (Exception) { }
+    }
+
+    private async Task<Item?> ReadItem(string chat, bool includeClosed = false)
+    {
+        if ((await Engine.Chats()).FirstOrDefault(c => c.Info.Id == chat) is not { } found ||
+            !includeClosed && found.State == ChatState.Closed) return null;
+        var who = (await Engine.Connections()).FirstOrDefault(x => x.Key == found.With) is { } connection
+            ? Shown.PersonName(connection) : "removed connection";
+        return new(chat, who, Shown.TopicTitle(found.TopicName, found.Title), found.State == ChatState.Request);
+    }
+
+    private void Step(Item item, string what, string who = NoticeWho.You, string? code = null, DateTimeOffset? until = null)
+    {
+        if (Notices is { } notices && noticeIds.TryGetValue(item.ChatId, out var id)) notices.Step(id, what, who, code, until: until);
+    }
     internal Func<bool> CanShowReminder { get; set; } = () => true;
     private string? next;  // the newest chat that came while a pop-up was open
     public string? Error { get; set => Set(ref field, value); }
@@ -814,13 +899,11 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
     public async Task Show(string chat)
     {
         if (shown.Contains(chat)) return;
-        if (Current is not null || showingReady) { next = chat; return; }
-        if ((await Engine.Chats()).FirstOrDefault(c => c.Info.Id == chat) is not { State: not ChatState.Closed } c) return;
-        var who = (await Engine.Connections()).FirstOrDefault(x => x.Key == c.With) is { } found ? Shown.PersonName(found) : "removed connection";
-        if (shown.Contains(chat)) return;
-        if (Current is not null || showingReady) { next = chat; return; }
+        if (Current is not null || showingReady) { Wait(chat); return; }
+        if (await ReadItem(chat) is not { } item || shown.Contains(chat)) return;
+        if (Current is not null || showingReady) { Wait(chat); return; }
         shown.Add(chat);
-        Present(new Item(chat, who, Shown.TopicTitle(c.TopicName, c.Title), c.State == ChatState.Request));
+        Present(item);
     }
 
     private void Present(Item item)
@@ -829,20 +912,33 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
         Copied = false;
         var token = ++presentation;
         Current = item;
-        Schedule(Seconds(), () => { if (presentation == token) Dismiss(); });
+        Schedule(Seconds(), () => { if (presentation == token) TimeOut(); });
     }
 
     internal void Snooze(TimeSpan duration)
     {
         if (Current is not { } item) return;
-        snoozes.Later(item.ChatId, duration, () => ready.Enqueue(item));
-        Dismiss();
+        snoozes.Later(item.ChatId, duration, () => ready.Enqueue(item), async () =>
+        {
+            if (await StillWaiting(item)) return true;
+            Step(item, NoticeWhat.Resolved, NoticeWho.Elsewhere, "elsewhere");
+            return false;
+        });
+        Step(item, NoticeWhat.Snoozed, until: (now?.Invoke() ?? DateTimeOffset.UtcNow) + duration);
+        Close();
     }
 
     internal async Task CheckSnoozes()
     {
         await snoozes.Check();
         await ShowReady();
+    }
+
+    private async Task<bool> StillWaiting(Item item)
+    {
+        var chat = (await Engine.ChatList()).FirstOrDefault(c => c.ChatId == item.ChatId);
+        return chat is not null && (item.IsRequest ? chat.State == ChatState.Request
+            : chat.State != ChatState.Closed && chat.UnreadUnattended > 0);
     }
 
     private async Task ShowReady()
@@ -853,11 +949,14 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
         {
             while (CanShowReminder() && ready.TryPeek(out var item))
             {
-                var chat = (await Engine.ChatList()).FirstOrDefault(c => c.ChatId == item.ChatId);
+                var stillWaiting = await StillWaiting(item);
                 if (!CanShowReminder()) break;
                 ready.Dequeue();
-                if (chat is null || (item.IsRequest ? chat.State != ChatState.Request
-                    : chat.State == ChatState.Closed || chat.UnreadUnattended <= 0)) continue;
+                if (!stillWaiting)
+                {
+                    Step(item, NoticeWhat.Resolved, NoticeWho.Elsewhere, "elsewhere");
+                    continue;
+                }
                 Present(item);
                 return;
             }
@@ -870,6 +969,18 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
 
     public void Dismiss()
     {
+        if (Current is { } item) Step(item, NoticeWhat.Dismissed);
+        Close();
+    }
+
+    internal void TimeOut()
+    {
+        if (Current is { } item) Step(item, NoticeWhat.TimedOut, NoticeWho.App);
+        Close();
+    }
+
+    private void Close()
+    {
         presentation++;
         Current = null;
         Error = null;
@@ -879,9 +990,15 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
     {
         if (Current is not { } c) return;
         OnOpen(c.ChatId);
-        Dismiss();
+        Step(c, NoticeWhat.Acted, code: "opened");
+        Close();
     }
-    public void CopyId() { if (Current is { } c) Copy(c.ChatId); }
+    public void CopyId()
+    {
+        if (Current is not { } c) return;
+        Copy(c.ChatId);
+        Step(c, NoticeWhat.Acted, code: "copied");
+    }
 
     /// <summary>"Send to agent": the join prompt goes to the clipboard; the pop-up stays so the user sees it worked.</summary>
     public async Task SendToAgent()
@@ -891,6 +1008,7 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
         try
         {
             Copy(await Engine.JoinPrompt(c.ChatId));
+            Step(c, NoticeWhat.Acted, code: "agentPrompt");
             if (presentation != token) return;
             Copied = true;
             Error = null;
@@ -902,7 +1020,12 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
     {
         if (Current is not { } c) return;
         var token = presentation;
-        try { await Engine.Decline(c.ChatId); if (presentation == token) Dismiss(); }
+        try
+        {
+            await Engine.Decline(c.ChatId);
+            Step(c, NoticeWhat.Acted, code: "declined");
+            if (presentation == token) Close();
+        }
         catch (Exception e) { if (presentation == token) Error = Shown.ErrorText(e); }
         await OnChange();
     }
@@ -915,6 +1038,7 @@ public sealed class SettingsModel : Observable
     public string Name { get; set => Set(ref field, value); }
     public ImmutableList<string> Folders { get; private set => SetList(ref field, value); } = [];
     public string? Message { get; set => Set(ref field, value); }
+    public int HistoryDays { get; private set => Set(ref field, value); }
     public int PopupSeconds { get; private set => Set(ref field, value); }
     public bool ApproveAgents { get; private set => Set(ref field, value); }
     public ImmutableList<SavedApproval> Saved { get; private set => SetList(ref field, value); } = [];
@@ -939,6 +1063,7 @@ public sealed class SettingsModel : Observable
         var saved = AppSettings.Load(home);
         Folders = saved.Folders;
         PopupSeconds = saved.Popup;
+        HistoryDays = saved.HistoryDays;
         SetupRemoved = AutoSetup.NeedsSetup(home);
     }
 
@@ -947,6 +1072,17 @@ public sealed class SettingsModel : Observable
     {
         PopupSeconds = Math.Clamp(n, AppSettings.PopupRange.Min, AppSettings.PopupRange.Max);
         Save(s => s with { PopupSeconds = PopupSeconds });
+    }
+
+    internal string? SaveHistoryDays(int days)
+    {
+        try
+        {
+            (AppSettings.Load(Home) with { HistoryDays = days }).Save(Home);
+            HistoryDays = days;
+            return null;
+        }
+        catch (Exception) { return "Could not save how long notification history is kept."; }
     }
 
     public async Task ReloadApprovals()

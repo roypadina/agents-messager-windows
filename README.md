@@ -32,6 +32,8 @@ More about it: [About unsigned apps](https://support.microsoft.com/en-us/windows
   remember your choice for a session or person.
 - End a session, block or remove a connection, or exclude folders from agent access.
 - Drag a pop-up to move it, or use **Snooze** on a message or **Later** on an approval or file question to bring it back if it is still waiting.
+- Open **Notification History** (Ctrl+Y, or the button in the Log) to see every pop-up and what happened to it. Nothing can be
+  allowed, sent, saved or paired there; **Review** brings a waiting request back as its normal pop-up. Settings sets how many days it keeps (7 at first, 1 to 365).
 
 ## Connect your agents
 
@@ -126,6 +128,8 @@ includes its .NET runtime. See [Contributing](CONTRIBUTING.md) for testing.
   approvals in `%LOCALAPPDATA%\AgentsMessager`. Files waiting to be sent are staged there.
   Saved files go to `Downloads\Agents Messager` by default, or to a folder you choose.
   Agents talk to the app through a local Windows named pipe restricted to your account.
+  Notification History is the file `notices.jsonl` there: the kind of pop-up, the names and the topic it showed,
+  times and what you answered; never message text, file names, folders, links or codes.
 - **Secrets.** Windows Data Protection API (DPAPI) protects the private key and mailbox
   read token in `identity.json` for your Windows account. Local transcripts and connection
   send tokens in `log.jsonl` are stored in plain text and protected by Windows file

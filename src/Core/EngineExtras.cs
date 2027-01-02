@@ -377,6 +377,7 @@ public sealed partial class Engine
                 }
             }
         }
+        NotifyHistoryCleared(wipeLog ? null : ids);
         NotifyExtrasChange();
         return new ClearResult(removed, delete.Count);
     }

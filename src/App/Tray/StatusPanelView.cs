@@ -17,7 +17,9 @@ internal static class StatusPanelView
             () => (Standing.Of(model), StatusItem.Summary(model.Counts)),
             s => new PDHeader(PDSentence.NeedsYou(s.Standing.NeedsYou, s.Standing.Open), Counts(s.Standing), s.Summary,
                 more: () => [new("Connections…", () => actions.Tab(MainTab.Connections)),
-                    new("Log…", () => actions.Tab(MainTab.Log)), null, new("Settings…", actions.Settings, "Ctrl+,"),
+                    new("Log…", () => actions.Tab(MainTab.Log)),
+                    .. (actions.History is { } history ? new[] { new PDMenuEntry(HistoryDisplay.Title, history, "Ctrl+Y", PDGlyph.History) } : []),
+                    null, new("Settings…", actions.Settings, "Ctrl+,"),
                     null, new("Quit Agents Messager", actions.Quit)]));
 
         var items = new Items(model, actions, reviewApprovals, reviewFiles, startExpanded);

@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaKit.History/PadinaKit.History.csproj" />
     <InternalsVisibleTo Include="AgentsMessager.App.Tests" />
     <InternalsVisibleTo Include="AgentsMessager.Windows.Tests" />
     <InternalsVisibleTo Include="Agents Messager" />

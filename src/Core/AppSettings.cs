@@ -9,6 +9,21 @@ public sealed record AppSettings : IJsonOnDeserialized
 {
     public ImmutableList<string>? ExcludedFolders { get; init; }
     public long? PopupSeconds { get; init; }
+    public const int DefaultHistoryDays = 7;
+    [JsonConverter(typeof(HistoryDaysConverter))]
+    public int HistoryDays { get; init => field = value is >= 1 and <= 365 ? value : DefaultHistoryDays; } = DefaultHistoryDays;
+
+    internal sealed class HistoryDaysConverter : JsonConverter<int>
+    {
+        public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var value = JsonDocument.ParseValue(ref reader);
+            return value.RootElement.ValueKind == JsonValueKind.Number && value.RootElement.TryGetInt32(out var n)
+                ? n : DefaultHistoryDays;
+        }
+
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+    }
     // Files: true / null = ask, false = never. The standing yeses are in `file-rules.json`.
     public bool? SendFiles { get; init; }
     public bool? TakeFiles { get; init; }

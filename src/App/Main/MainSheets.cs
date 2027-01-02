@@ -10,12 +10,12 @@ namespace AgentsMessager.App;
 
 internal static class MainSheets
 {
-    public static void Show(Window owner, Func<Action, FrameworkElement> make, double width, double height = 0)
+    public static void Show(Window owner, Func<Action, FrameworkElement> make, double width, double height = 0, object? request = null)
     {
         PDWindow window = null!;
         window = new PDWindow(MainWindow.AppTitle, make(() => window.Close()), width, height, resizes: false)
         {
-            Owner = owner, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner
+            Owner = owner, ShowInTaskbar = false, Tag = request, WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         if (height > 0) window.ResizeMode = ResizeMode.NoResize;
         window.Loaded += (_, _) => LiveFocus.Descendants(window).OfType<TextBox>().FirstOrDefault(b => !b.IsReadOnly)?.Focus();
@@ -138,7 +138,7 @@ internal static class MainSheets
             {
                 close = shut;
                 return FileViews.Sheet(q, yes => { answer = yes; shut(); }, shut);
-            }, 460);
+            }, 460, request: q);
         }
         finally { model.PropertyChanged -= Changed; }
         if (answer is { } said) await model.Answer(q, said);

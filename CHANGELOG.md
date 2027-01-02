@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Choose when a pop-up tells you about a new version: when it is out, once a week or never. The tray menu and Settings always show it, with the changes of every version you missed.
 - Drag pop-ups to move them. Snooze a message or use Later on an approval or file question to bring it back in 15 minutes, 1 hour or 4 hours.
+- **Notification History** (Ctrl+Y) lists every pop-up of the last days with everything that happened to it: shown, snoozed, closed by itself, what you answered, or why it went away. Nothing can be allowed, sent, saved or paired from it: **Review** brings a waiting request back as its normal pop-up. Settings says how many days it keeps, 7 at first. Clearing a session's history also clears its notifications.
+
+### Fixed
+
+- The second step "every agent" or "all sessions" closes when a warning comes up for that request: another running agent with the same session ID, or a file that is not an everyday one.
 
 ## [0.6.2] - 2026-12-30
 

@@ -18,13 +18,13 @@ internal sealed class SettingsWindow : PDWindow
     private bool closing;
     internal const string PlacementFile = "settings-window.json";
 
-    internal SettingsWindow(SettingsModel model, SignInStart signIn, KitParts kit, Action about)
+    internal SettingsWindow(SettingsModel model, SignInStart signIn, KitParts kit, Action about, Notices? notices = null, Action? showHistory = null)
         : base("Settings", new Border(), 520, 660)
     {
         this.model = model;
         startup = new StartupSetting(() => signIn.State, on => { if (on) signIn.TurnOn(); else signIn.TurnOff(); },
             message => model.Message = message);
-        Content = Build(model, startup, kit.Updater, kit.Usage, () => kit.Guide.ShowTour(), about, kit.Cards.Report.Show, kit.Cards.OpenTip, this);
+        Content = Build(model, startup, kit.Updater, kit.Usage, () => kit.Guide.ShowTour(), about, kit.Cards.Report.Show, kit.Cards.OpenTip, this, notices: notices);
         Bar = PDWindowBar.Plain(Title);
         save = new PDLater(TimeSpan.FromMilliseconds(400), Save);
         WindowPlacement.Load(model.Home, PlacementFile,
@@ -42,7 +42,7 @@ internal sealed class SettingsWindow : PDWindow
             e.Cancel = true;
             Hide();
         };
-        PanelParts.WindowKeys(this, escape: true);
+        PanelParts.WindowKeys(this, escape: true, history: showHistory);
     }
 
     private void ScheduleSave()
@@ -66,7 +66,7 @@ internal sealed class SettingsWindow : PDWindow
 
     internal static FrameworkElement Build(SettingsModel model, StartupSetting startup, Updater updater, UsageData usage,
         Action guide, Action about, Action<FeedbackKind> report, Action tip,
-        Window? owner = null, string? pictureOutput = null, string? pictureMessage = null)
+        Window? owner = null, string? pictureOutput = null, string? pictureMessage = null, Notices? notices = null)
     {
         var name = new PDField("Display name", model.Name, value => model.Name = value, width: 205,
             button: new PDButton("Save", async () => await model.SaveName(), "Save the name", small: true));
@@ -77,6 +77,14 @@ internal sealed class SettingsWindow : PDWindow
 
         var popup = new PDStepper("Close pop-ups after (seconds)", model.PopupSeconds, AppSettings.PopupRange.Min,
             AppSettings.PopupRange.Max, 1, v => v.ToString(CultureInfo.InvariantCulture), model.SetPopupSeconds);
+        var records = notices ?? new Notices(model.Home);
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        var days = new NoticeDaysSetting(model.HistoryDays, records.Count, async (value, at) =>
+        {
+            if (!await records.Trim(value, at).ConfigureAwait(false)) return "Could not trim the notification history.";
+            return await dispatcher.InvokeAsync(() => model.SaveHistoryDays(value));
+        });
+        PairingSheet.Observe(days, model, () => { if (days.Value != model.HistoryDays) days.Value = model.HistoryDays; });
         var changingApproval = false;
         PDToggle? approvals = null;
         approvals = new PDToggle("Approve agent connections to sessions", model.ApproveAgents, async on =>
@@ -125,7 +133,7 @@ internal sealed class SettingsWindow : PDWindow
         return new PDSettings([new PDPage("Settings", PDGlyph.Gear, () => new PDPane(
             new PDGroup("Your name", "Other people see this name for you by default, on your invitations and in their list of connections. When you change it, your connections get the new name.",
                 null, name),
-            new PDGroup("Pop-ups", "A pairing request waits until you answer it.", null, popup),
+            new PDGroup("Pop-ups", "A pairing request waits until you answer it.", null, popup, days),
             approvalGroup,
             FilesGroup(model, owner),
             new PDGroup("Relay", new PDBlock(PanelParts.Selectable("Relay", model.Relay, PDFont.Body))),

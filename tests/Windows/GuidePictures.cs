@@ -21,6 +21,11 @@ public sealed class GuidePictures
         explicitLightSuffix: true));
 
     [Fact]
+    public Task NotificationHistory() => WpfHost.Run(() => WpfHost.Save("guide-notification-history",
+        () => PDWindow.Frame(PDWindowBar.Plain("What's New"), View(GuidePages.News, 1, news: true)), 560, 0,
+        explicitLightSuffix: true));
+
+    [Fact]
     public Task FirstWindow() => WpfHost.Run(() =>
     {
         var usage = FirstRunUsage();

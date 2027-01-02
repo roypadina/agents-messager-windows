@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using FileEnd = AgentsMessager.FileQuestionEnd.Kind;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
@@ -259,10 +260,12 @@ public sealed partial class Engine
             st = st with { TakeFiles = t ? null : false };
         if (folder is not null)
             st = st with { FilesFolder = folder.Length == 0 ? null : folder };
+        var stoppedAsking = take == false && FileWork.Settings.TakeFiles != false ? ObservedIncomingQuestions() : [];
         st.Save(Home);
         FileWork.Settings = st;
         if (take is not null)
             SendHellos();  // the others are told
+        foreach (var id in stoppedAsking) NotifyFileQuestionEnded(id, new(FileEnd.Elsewhere));
         OnChange?.Invoke();
     });
 
@@ -395,7 +398,16 @@ public sealed partial class Engine
 
     // MARK: Questions
 
-    public Task<ImmutableList<FileQuestion>> FileQuestions() => On(() =>
+    public Task<ImmutableList<FileQuestion>> FileQuestions() => On(FileQuestionsCore);
+
+    private string[] ObservedIncomingQuestions()
+    {
+        if (onFileQuestionEnded is null) return [];
+        try { return FileQuestionsCore().Where(q => q.Use == FileUse.Save).Select(q => q.Id).ToArray(); }
+        catch (Exception) { return []; }
+    }
+
+    private ImmutableList<FileQuestion> FileQuestionsCore()
     {
         (string Topic, string With) Names(string chat, string person) =>
             (S.Chats.GetValueOrDefault(chat) is { } ch ? ch.TopicName ?? ch.Title : "", S.Connections.GetValueOrDefault(person) is { } c ? Who(c) : "removed");
@@ -434,7 +446,7 @@ public sealed partial class Engine
             }
         }
         return all.OrderBy(q => q.At).ThenBy(q => q.Id, StringComparer.Ordinal).ToImmutableList();
-    });
+    }
 
     private static FileQuestion.Item ItemOf(FileSend.Part p, bool own, string? copy) => new()
     {
@@ -634,11 +646,14 @@ public sealed partial class Engine
         return Standing(FileUse.Send, x.Chat, x.Person, items.Any(i => i.Unusual), items.Count);
     }
 
-    private void SendGo(FileSend x)
+    private void SendGo(FileSend x, bool asked = false)
     {
         // `At`: the day to get through starts now, not at the question.
         if (Quietly(() => AppendCore(new Rec { T = "fsend", At = NowMs, Fsend = x with { Yes = true, At = NowMs } })))
+        {
+            if (asked) NotifyFileQuestionEnded(x.Id, new(FileEnd.Sending));
             KickFiles();
+        }
     }
 
     /// <summary>The user's answer about sending (the app's buttons only).</summary>
@@ -658,11 +673,11 @@ public sealed partial class Engine
                 at.Add(Clock());
                 Tell(x, Doorbell.FileDenied(x.Chat, x.Parts.Count, x.Id));
             }
-            Forget(x);
+            Forget(x, notice: FileEnd.NotSent);
             return;
         }
         NoteActCore(FormattableString.Invariant($"allowed sending {x.Parts.Count} file(s)"), "app", x.Chat);  // no names: every agent can read the audit
-        SendGo(x);
+        SendGo(x, asked: true);
     });
 
     /// <summary>An agent takes its own back while it waits or uploads. After that it is with the other side.</summary>
@@ -670,17 +685,17 @@ public sealed partial class Engine
     {
         var x = S.Fsends.Values.FirstOrDefault(x => (x.Id == id || Text.Count(id) >= 8 && x.Id.StartsWith(id, StringComparison.Ordinal)) && x.Session == session)
             ?? throw new AMError("no such send of yours is waiting or on its way");
-        Forget(x, takeBack: true);
+        Forget(x, takeBack: true, notice: FileEnd.TakenBack);
     });
 
     /// <summary>The user's button.</summary>
     public Task CancelSend(string id) => On(() =>
     {
         if (S.Fsends.GetValueOrDefault(id) is { } x)
-            Forget(x, takeBack: true);
+            Forget(x, takeBack: true, notice: FileEnd.TakenBack);
     });
 
-    private void Forget(FileSend x, bool takeBack = false)
+    private void Forget(FileSend x, bool takeBack = false, FileEnd? notice = FileEnd.Elsewhere)
     {
         Quietly(() => AppendCore(new Rec { T = "fsend-del", At = NowMs, Id = x.Id }));
         DropEndedSends();
@@ -693,6 +708,7 @@ public sealed partial class Engine
                 foreach (var p in x.Parts)
                     await Off(() => Transport.FileTakeBack(o, c.Box, c.SendToken, p.Ref.Id));
             });
+        if (notice is { } end && !S.Fsends.ContainsKey(x.Id)) NotifyFileQuestionEnded(x.Id, new(end));
     }
 
     /// <summary>Text, paths and keys stay in the log only as long as they are needed.</summary>
@@ -909,7 +925,7 @@ public sealed partial class Engine
         // The message has the id of the send: when the app stops right here, the second time is the same message and not a second one.
         if (ch.Messages.Any(m => m.Id == x.Id))
         {
-            Forget(x);
+            Forget(x, notice: FileEnd.Sent);
             return new Step.Done();
         }
         var items = x.Parts.ConvertAll(p => new FileItem { Ref = p.Ref, Name = FileName.Clean(p.Ref.Name) });
@@ -925,8 +941,9 @@ public sealed partial class Engine
             FileWork.Sent.Clear();
         if (x.Parts is [var first, ..])
             FileWork.Sent[first.Stage] = x.Id;
-        Forget(x);
+        Forget(x, notice: null);
         Tell(x, Doorbell.FileSent(x.Chat, x.Parts.Count, x.Id));
+        if (!S.Fsends.ContainsKey(x.Id)) NotifyFileQuestionEnded(x.Id, new(FileEnd.Sent));
         return new Step.Done();
     }
 
@@ -990,7 +1007,7 @@ public sealed partial class Engine
             if (ids?.Contains(f.Ref.Id) != false && f.State(mine: false) == FileState.Waiting && !FileWork.Progress.ContainsKey(f.Ref.Id))
             {
                 FileWork.Queue.RemoveAll(q => q.Id == f.Ref.Id);
-                End(ch.Info.Id, message, f.Ref.Id, FileState.Refused);
+                End(ch.Info.Id, message, f.Ref.Id, FileState.Refused, asked: true);
             }
     });
 
@@ -1123,12 +1140,13 @@ public sealed partial class Engine
                 Wait(e.Message);
                 return;
             }
-            Quietly(() => AppendCore(new Rec { T = "file", At = NowMs, ChatId = chat, File = new FileMark { Msg = msg, Id = id, State = FileState.Saved.Word(), Path = to } }));
+            var saved = Quietly(() => AppendCore(new Rec { T = "file", At = NowMs, ChatId = chat, File = new FileMark { Msg = msg, Id = id, State = FileState.Saved.Word(), Path = to } }));
             NoteActCore("saved a file", asked ? "app" : "standing yes", chat);
             Answered(chat, id, FileState.Saved);
             foreach (var (sid, st) in Sessions.ToArray())
                 if (st.Joined.ContainsKey(chat) && Allowed(sid, chat) && !st.Excluded)
                     NoticeAndDeliver(sid, Doorbell.FileSaved(chat, 1));
+            if (saved) NotifyFileQuestionEnded("in|" + msg, new(FileEnd.Saved, id, asked));
         }
         finally
         {
@@ -1140,11 +1158,12 @@ public sealed partial class Engine
     internal const string WhySecret = "it looks like a key or a password", WhyLies = "its content does not fit its name";
 
     /// <summary>A received file that will not be saved.</summary>
-    private void End(string chat, string msg, string id, FileState state)
+    private void End(string chat, string msg, string id, FileState state, bool asked = false)
     {
-        Quietly(() => AppendCore(new Rec { T = "file", At = NowMs, ChatId = chat, File = new FileMark { Msg = msg, Id = id, State = state.Word() } }));
+        var ended = Quietly(() => AppendCore(new Rec { T = "file", At = NowMs, ChatId = chat, File = new FileMark { Msg = msg, Id = id, State = state.Word() } }));
         if (state != FileState.Gone)
             Answered(chat, id, FileState.Refused);
+        if (ended) NotifyFileQuestionEnded("in|" + msg, new(asked ? FileEnd.Refused : state == FileState.Gone ? FileEnd.Unavailable : FileEnd.Elsewhere, id));
     }
 
     /// <summary>The relay can forget it, and the sender hears what became of it.</summary>
@@ -1184,8 +1203,9 @@ public sealed partial class Engine
         {
             foreach (var f in (m.Files ?? []).Where(f => f.State(mine: false) == FileState.Waiting))
             {
-                Quietly(() => AppendCore(new Rec { T = "file", At = NowMs, ChatId = chat, File = new FileMark { Msg = m.Id, Id = f.Ref.Id, State = FileState.Gone.Word() } }));
+                var ended = Quietly(() => AppendCore(new Rec { T = "file", At = NowMs, ChatId = chat, File = new FileMark { Msg = m.Id, Id = f.Ref.Id, State = FileState.Gone.Word() } }));
                 Spawn(() => Off(() => Transport.FileDelete(f.Ref.Id)));
+                if (ended) NotifyFileQuestionEnded("in|" + m.Id, new(FileEnd.Elsewhere, f.Ref.Id));
             }
         }
         DropFileRules();

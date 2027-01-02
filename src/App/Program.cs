@@ -112,6 +112,7 @@ internal static class Program
         private readonly long startedAt = Stopwatch.GetTimestamp();
         private readonly List<StartOptions> pending = [];
         private KitParts? kit;
+        private HistoryDisplay? history;
         private AboutWindow? about;
         private MainWindow? main;
         private StatusTray? tray;
@@ -236,7 +237,7 @@ internal static class Program
 
         // As on the Mac: the guide may open over the main window, Settings and About, never over something that waits for an answer.
         private bool GuideWaits() => popups?.IsShowing == true || kit?.Cards.Entries().Count > 0 ||
-            app.Windows.OfType<Window>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized && w != main && w != settings && w != about);
+            app.Windows.OfType<Window>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized && w != main && w != settings && w != about && w != history?.Window);
 
         private void MakeWay()
         {
@@ -246,7 +247,45 @@ internal static class Program
 
         private void WindowLoaded(object sender, RoutedEventArgs e)
         {
-            if (sender is PDWindow { IsVisible: true }) MakeWay();
+            if (sender is not PDWindow { IsVisible: true } window) return;
+            MakeWay();
+            history?.Reload();
+            window.Closed -= HistoryWindowChanged;
+            window.Closed += HistoryWindowChanged;
+        }
+
+        private void HistoryWindowChanged(object? sender, EventArgs e) => history?.Reload();
+
+        private void ShowHistory()
+        {
+            if (stopping is not null) return;
+            MakeWay();
+            history?.Bring();
+        }
+
+        private bool OtherSheet(NoticeEntry entry) => app.Windows.OfType<PDWindow>().Any(w =>
+            w.IsVisible && w != main && w != settings && w != about && w != history?.Window &&
+            !(w == pairing && entry.Kind == "pairing" && shownPairing?.Info?.Id == entry.Refs.GetValueOrDefault("pairing")) &&
+            !(w.Tag is FileQuestion q && entry.Kind == "files" && HistoryAvailability.Matches(q, entry)));
+
+        private void BringFileReview(string chat)
+        {
+            if (main is null) return;
+            ShowMain(MainTab.Chats, true, requireName: false);
+            if (main.OwnedWindows.OfType<PDWindow>().FirstOrDefault(w => w.IsVisible && w.Tag is FileQuestion q && q.Chat == chat) is { } sheet)
+            {
+                sheet.Bring();
+                HistorySheetGuard.Attach(sheet);
+            }
+        }
+
+        private void BringPairingReview(PairingInfo info)
+        {
+            ShowMain(MainTab.Connections, true, requireName: false);
+            start.Model!.Review(info, fromHistory: true);
+            if (pairing is not { } sheet) return;
+            sheet.Bring();
+            HistorySheetGuard.Attach(sheet);
         }
 
         private void Built()
@@ -256,9 +295,9 @@ internal static class Program
             kit = new KitParts(app, model, start.Settings!, signIn, ShowsWindow, GuideWaits,
                 () => popups?.IsShowing == true, () => _ = End());
             var actions = new WindowActions(tab => ShowMain(tab, true), Add, ShowSettings, ShowAbout, () => _ = End(),
-                kit.App.CanUpdate, kit.CheckForUpdates, () => ShowReport(FeedbackKind.Bug));
+                kit.App.CanUpdate, kit.CheckForUpdates, () => ShowReport(FeedbackKind.Bug), ShowHistory);
             main = new MainWindow(model, showSettings: actions.Settings, showAbout: actions.About, quit: actions.Quit,
-                canUpdate: actions.CanUpdate, checkForUpdate: actions.CheckForUpdate, reportBug: actions.ReportBug);
+                canUpdate: actions.CanUpdate, checkForUpdate: actions.CheckForUpdate, reportBug: actions.ReportBug, showHistory: actions.History);
             main.IsVisibleChanged += (_, _) =>
             {
                 if (!main.IsVisible && pairing is { } sheet && sheet.Owner == main) sheet.Close();
@@ -267,9 +306,14 @@ internal static class Program
             popups = new PopupQueue(model, start.Popup!, p =>
             {
                 ShowMain(MainTab.Connections, true, requireName: false);
-                model.Review(p);
+                model.Review(p, fromCard: true);
                 if (pairing is { } window) window.Bring();
-            }, MakeWay, chat => { model.Select(chat); ShowMain(MainTab.Chats, true); });
+            }, MakeWay, chat => { model.Select(chat); ShowMain(MainTab.Chats, true); })
+            {
+                OtherSheet = OtherSheet
+            };
+            history = new(start.Notices!, model, popups, kit.Updater,
+                chat => { model.Select(chat); ShowMain(MainTab.Chats, true); }, BringFileReview, BringPairingReview);
             tray = new StatusTray(model, actions, popups.ReviewApprovals, popups.ReviewFiles, kit);
         }
 
@@ -329,7 +373,7 @@ internal static class Program
             TellUsage();
             if (settings is null)
             {
-                settings = new SettingsWindow(model, signIn, kit, ShowAbout);
+                settings = new SettingsWindow(model, signIn, kit, ShowAbout, start.Notices, ShowHistory);
                 settings.Closed += (_, _) => settings = null;
             }
             if (!settings.IsVisible) kit.Usage.Count(UsageCounter.SettingsOpened);
@@ -374,9 +418,32 @@ internal static class Program
             };
             (pairing, shownPairing) = (window, current);
             PanelParts.WindowKeys(window, () => ShowSettings(), escape: true);
-            if (activatePairing) window.Loaded += PanelParts.FocusFirst;
+            if (current.FromHistory) HistorySheetGuard.Attach(window);
+            else if (activatePairing) window.Loaded += PanelParts.FocusFirst;
+            string? presented = null;
+            void PresentPairing()
+            {
+                if (!window.IsLoaded || !window.IsVisible || current.Info is not { State: not "ended" } info) return;
+                if (presented != info.Id)
+                {
+                    presented = info.Id;
+                    if (!current.FromCard) model.PresentPairing(info);
+                }
+                current.NoticeShowing = true;
+            }
+            void PairingChanged(object? sender, PropertyChangedEventArgs e) => PresentPairing();
+            current.PropertyChanged += PairingChanged;
+            window.Loaded += (_, _) => PresentPairing();
+            window.IsVisibleChanged += (_, _) =>
+            {
+                if (!window.IsVisible) current.NoticeShowing = false;
+                else PresentPairing();
+            };
             window.Closed += (_, _) =>
             {
+                current.PropertyChanged -= PairingChanged;
+                if (stopping is null && presented is { } id && current is { Step: PairingStep.Pairing, Info.State: not "ended" })
+                    model.Notices?.Step(NoticeHistory.Id(id), NoticeWhat.Closed, NoticeWho.You);
                 if (pairing == window)
                 {
                     (pairing, shownPairing) = (null, null);
@@ -430,6 +497,9 @@ internal static class Program
                 catch (Exception) { exitCode = 1; }
                 SystemEvents.PowerModeChanged -= PowerModeChanged;
                 SystemEvents.SessionSwitch -= SessionSwitch;
+                history?.Dispose();
+                history = null;
+                start.Model?.StopNotices();
                 kit?.Dispose();
                 kit = null;
                 popups?.Dispose();

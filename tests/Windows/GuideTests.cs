@@ -26,8 +26,8 @@ public sealed class GuideTests
         var updatedTourPage = Assert.Single(tour, page => page.Updated is not null);
         Assert.Equal("sessions", updatedTourPage.Id);
         Assert.Equal("NEXT", updatedTourPage.Updated);
-        var news = Assert.Single(GuidePages.News);
-        Assert.Equal("update-notices", news.Id);
+        Assert.Equal(["update-notices", "notification-history"], GuidePages.News.Select(page => page.Id));
+        var news = GuidePages.News[0];
         Assert.Equal("NEXT", news.Introduced);
         Assert.Equal(updatedTourPage.Id, news.ShowInGuide);
         Assert.Contains("## [Unreleased]", KitParts.ReadChangelog());

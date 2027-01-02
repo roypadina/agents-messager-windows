@@ -83,6 +83,81 @@ public sealed class FileTests : EngineTestCase
         Assert.Contains(part, e.Message);
     }
 
+    [Theory]
+    [InlineData("deny", FileQuestionEnd.Kind.NotSent)]
+    [InlineData("agent cancel", FileQuestionEnd.Kind.TakenBack)]
+    [InlineData("user cancel", FileQuestionEnd.Kind.TakenBack)]
+    [InlineData("end", FileQuestionEnd.Kind.Elsewhere)]
+    [InlineData("send", FileQuestionEnd.Kind.Sent)]
+    public async Task OutgoingQuestionObserverRunsAfterTheResult(string action, FileQuestionEnd.Kind expected)
+    {
+        var (a, b, chat) = await Setup();
+        var notices = new System.Collections.Concurrent.ConcurrentQueue<FileQuestionEnd.Kind>();
+        var send = await Send(a, chat, Write("fixture.txt"));
+        Assert.True(send.Waiting);
+        await a.E.SetNoticeObservers(null, (id, reason) =>
+        {
+            if (id == send.Id && (reason.What == FileQuestionEnd.Kind.Sending
+                ? a.E.S.Fsends.GetValueOrDefault(id)?.Yes == true : !a.E.S.Fsends.ContainsKey(id)))
+                notices.Enqueue(reason.What);
+            throw new InvalidOperationException("observer fixture");
+        }, null);
+        switch (action)
+        {
+            case "deny": await a.E.AnswerSend(send.Id, false); break;
+            case "agent cancel": await a.E.CancelSend(send.Id, "a1"); break;
+            case "user cancel": await a.E.CancelSend(send.Id); break;
+            case "end": await a.E.Terminate(chat); break;
+            case "send": await a.E.AnswerSend(send.Id, true); break;
+        }
+        await Eventually("file question ended", () => notices.Contains(expected));
+        Assert.Equal(expected == FileQuestionEnd.Kind.Sent ? new[] { FileQuestionEnd.Kind.Sending, expected } : [expected], notices);
+        Assert.Empty(await a.E.FileQuestions());
+    }
+
+    [Theory]
+    [InlineData("save", FileQuestionEnd.Kind.Saved, true)]
+    [InlineData("standing yes", FileQuestionEnd.Kind.Saved, false)]
+    [InlineData("refuse", FileQuestionEnd.Kind.Refused, false)]
+    [InlineData("end", FileQuestionEnd.Kind.Elsewhere, false)]
+    public async Task IncomingQuestionObserverRunsAfterTheFileChanges(string action, FileQuestionEnd.Kind expected, bool asked)
+    {
+        var (a, b, chat) = await Setup();
+        await Arrived(a, b, chat, Write("fixture.txt"));
+        var q = Assert.Single(await b.E.FileQuestions());
+        var item = Assert.Single(q.Items);
+        var notices = new System.Collections.Concurrent.ConcurrentQueue<FileQuestionEnd>();
+        await b.E.SetNoticeObservers(null, (id, reason) =>
+        {
+            if (id == q.Id && b.E.S.Chats[chat].Messages.Single(m => m.Id == q.Message).Files![0].State(false) != FileState.Waiting)
+                notices.Enqueue(reason);
+            throw new InvalidOperationException("observer fixture");
+        }, null);
+        switch (action)
+        {
+            case "save": await b.E.SaveFiles(chat, q.Message!); break;
+            case "standing yes": await b.E.AllowFiles(FileUse.Save, chat, q.Person); break;
+            case "refuse": await b.E.RefuseFiles(chat, q.Message!); break;
+            case "end": await b.E.Terminate(chat); break;
+        }
+        await Eventually("file question ended", () => !notices.IsEmpty);
+        Assert.Equal(new FileQuestionEnd(expected, item.Id, asked), Assert.Single(notices));
+        Assert.Empty(await b.E.FileQuestions());
+    }
+
+    [Fact]
+    public async Task SwitchingOffTakingFilesEmitsAnElsewhereEnd()
+    {
+        var (a, b, chat) = await Setup();
+        await Arrived(a, b, chat, Write("fixture.txt"));
+        var q = Assert.Single(await b.E.FileQuestions());
+        var notices = new List<(string, FileQuestionEnd)>();
+        await b.E.SetNoticeObservers(null, (id, reason) => notices.Add((id, reason)), null);
+        await b.E.SetFileSettings(take: false);
+        Assert.Equal((q.Id, new FileQuestionEnd(FileQuestionEnd.Kind.Elsewhere)), Assert.Single(notices));
+        Assert.Empty(await b.E.FileQuestions());
+    }
+
     // MARK: The way through
 
     [Fact]

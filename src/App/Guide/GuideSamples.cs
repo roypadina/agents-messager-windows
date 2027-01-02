@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PadinaDesign;
+using PadinaKit;
 using static PadinaDesign.PD;
 
 namespace AgentsMessager.App;
@@ -100,6 +101,27 @@ internal static class GuideSamples
             @"C:\Projects\Reports", "sample-chat", Topic, Person, true, DateTimeOffset.UnixEpoch, "9f3c1a77-5b2e");
         var card = PopupCards.Approval(request, 0, _ => { }, Nothing, Nothing, _ => { });
         return Picture(Fit(PDPopup.MakeContent(card)));
+    }
+
+    internal static FrameworkElement History()
+    {
+        var shown = new DateTimeOffset(new DateTime(2027, 1, 5, 14, 15, 0, DateTimeKind.Local));
+        var entry = new NoticeEntry
+        {
+            Kind = "approval", Title = "An agent asks to use a session", Place = $"Review agent · {Person}",
+            Steps =
+            [
+                new(shown, NoticeWhat.Shown, NoticeWho.App),
+                new(shown.AddMinutes(1), NoticeWhat.Snoozed, NoticeWho.You, Until: shown.AddMinutes(16)),
+                new(shown.AddMinutes(16), NoticeWhat.ShownAgain, NoticeWho.App),
+                new(shown.AddMinutes(17), NoticeWhat.Acted, NoticeWho.You, "later")
+            ]
+        };
+        var review = new PDButton("Review", Nothing, "Review", PDButtonKind.Filled, small: true);
+        review.HorizontalAlignment = HorizontalAlignment.Left;
+        return Picture(Fit(Card(V(8,
+            V(2, Text(entry.Title, PDFont.Headline), PanelParts.Hint(entry.Place)),
+            review, Hairline(), new NoticeTimeline(entry, Notices.Words)), 360)));
     }
 
     internal static FrameworkElement Safety()

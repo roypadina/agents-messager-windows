@@ -44,18 +44,23 @@ internal static class PanelParts
         return line;
     }
 
-    internal static void WindowKeys(Window window, Action? settings = null, bool escape = false)
+    internal static void WindowKeys(Window window, Action? settings = null, bool escape = false, Action? history = null)
     {
         window.PreviewKeyDown += (_, e) =>
         {
             if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.OemComma && settings is not null)
                 settings();
+            else if (history is not null && HistoryShortcut(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
+                history();
             else if ((Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W) || (escape && e.Key == Key.Escape))
                 window.Close();
             else return;
             e.Handled = true;
         };
     }
+
+    internal static bool HistoryShortcut(Key key, ModifierKeys modifiers, IInputElement? focus) =>
+        key == Key.Y && modifiers == ModifierKeys.Control && focus is not System.Windows.Controls.Primitives.TextBoxBase and not PasswordBox;
 
     internal static void Open(Uri uri, Action<string> error)
     {

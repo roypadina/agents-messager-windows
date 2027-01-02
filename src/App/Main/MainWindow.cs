@@ -25,11 +25,11 @@ internal sealed class MainWindow : PDWindow
     private PairingModel? shownPairing;
 
     public MainWindow(AppModel model, Action? showSettings = null, Action? showAbout = null, Action? quit = null, Action? showPairing = null,
-        bool canUpdate = false, Action? checkForUpdate = null, Action? reportBug = null)
+        bool canUpdate = false, Action? checkForUpdate = null, Action? reportBug = null, Action? showHistory = null)
         : this(model, new MainPage(model, MainPlacement.Load(model.Home), canUpdate: canUpdate, checkForUpdate: checkForUpdate),
-            showSettings, showAbout, quit, showPairing, reportBug) { }
+            showSettings, showAbout, quit, showPairing, reportBug, showHistory) { }
 
-    private MainWindow(AppModel model, MainPage page, Action? showSettings, Action? showAbout, Action? quit, Action? showPairing, Action? reportBug)
+    private MainWindow(AppModel model, MainPage page, Action? showSettings, Action? showAbout, Action? quit, Action? showPairing, Action? reportBug, Action? showHistory)
         : base(AppTitle, page, 860, 560)
     {
         (this.model, this.page, this.quit, this.showPairing) = (model, page, quit, showPairing);
@@ -42,6 +42,7 @@ internal sealed class MainWindow : PDWindow
         page.Sessions.WidthChanged += ScheduleSave;
 
         page.ShowSettings = showSettings;
+        page.ShowHistory = showHistory;
         page.ShowAbout = showAbout;
         page.Quit = Quit;
         page.ReportBug = reportBug ?? (() => PanelParts.Open(new Uri(IssuesPage), msg => model.Error = msg));
@@ -184,6 +185,8 @@ internal sealed class MainWindow : PDWindow
             {
                 case Key.W: Close(); break;
                 case Key.OemComma when page.ShowSettings is not null: page.ShowSettings(); break;
+                case Key.Y when page.ShowHistory is not null && PanelParts.HistoryShortcut(e.Key, keys, Keyboard.FocusedElement):
+                    page.ShowHistory(); break;
                 case Key.Q: Quit(); break;
                 case Key.M: WindowState = WindowState.Minimized; break;
                 case Key.Down when Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase &&
@@ -237,6 +240,7 @@ internal sealed class MainPage : Grid
     public MainPlacement Placement { get; }
     public SessionsView Sessions { get; }
     public Action? ShowSettings { get; set; }
+    public Action? ShowHistory { get; set; }
     public Action? ShowAbout { get; set; }
     public Action? Quit { get; set; }
     public Action? ReportBug { get; set; }
@@ -246,7 +250,7 @@ internal sealed class MainPage : Grid
         (this.model, Placement) = (model, placement);
         Sessions = new SessionsView(model, placement.SidebarWidth, picture);
         var connections = new ConnectionsView(model, canUpdate, checkForUpdate ?? (() => PanelParts.OpenReleases(model)));
-        var log = new LogView(model);
+        var log = new LogView(model, () => ShowHistory?.Invoke());
         var content = new Live<MainTab>(model, () => model.Tab, tab => tab switch
         {
             MainTab.Chats => Sessions,

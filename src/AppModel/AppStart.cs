@@ -11,6 +11,7 @@ public sealed class AppStart(Home home, IUserPresence presence, Action<string> c
     public Runtime? Runtime { get; private set; }
     public AppModel? Model { get; private set; }
     public PopupModel? Popup { get; private set; }
+    internal Notices? Notices { get; private set; }
     public SettingsModel? Settings { get; private set; }
 
     /// <summary>The models exist and nothing has reported to them yet: the app builds its windows and tray icon here.</summary>
@@ -27,19 +28,30 @@ public sealed class AppStart(Home home, IUserPresence presence, Action<string> c
     /// <summary>Throws when it cannot start, for example when another copy already listens in the same data folder. Show <see cref="Shown.ErrorText"/> and quit.</summary>
     public async Task Start()
     {
+        var began = DateTimeOffset.UtcNow;
         var ui = SynchronizationContext.Current ?? throw new InvalidOperationException("start the app on its window's thread");
         var existingInstall = RanBefore(home);  // before Runtime.Start makes the identity
         var runtime = await Runtime.Start(log, home);
         Runtime = runtime;
         var engine = runtime.Engine;
         var model = Model = new AppModel(engine, home, presence, copy, copyHtml);
+        var notices = Notices = model.Notices = new(home);
+        notices.OnClearFailed = () => ui.Post(_ => model.HistoryClearProblem = "Could not clear the notification history.", null);
+        var settings = Settings = model.Settings;
+        await engine.On(async () =>
+        {
+            notices.Start(settings.HistoryDays, engine.ChatsCore().Select(c => c.Info.Id).ToHashSet(StringComparer.Ordinal), engine.S.Audit.ToArray(), began);
+            await engine.SetNoticeObservers(notices.RequestEnded, (id, reason) => notices.FileQuestionEnded(id, reason), chats => notices.Clear(chats));
+        });
         var popup = Popup = new PopupModel(engine, copy)
         {
             OnChange = model.Refresh,
+            Notices = notices,
+            DescribeNotice = id => model.Chat(id) is { } chat
+                ? new(id, model.Who(chat), Shown.TopicTitle(chat.TopicName, chat.Title), chat.State == ChatState.Request) : null,
             Seconds = () => AppSettings.Load(home).Popup,
             OnOpen = id => { model.Select(id); ShowWindow(MainTab.Chats, true); }
         };
-        var settings = Settings = model.Settings;
         model.ApprovalsChanged = settings.ReloadApprovals;
         Built();
 
@@ -93,5 +105,13 @@ public sealed class AppStart(Home home, IUserPresence presence, Action<string> c
     public void Woke() => Runtime?.Relay.ReconnectNow();
 
     /// <summary>Quit, sign-out and shutdown can all ask; the runtime stops once.</summary>
-    public Task Stop() => Runtime is { } running ? stopping ??= running.Stop() : Task.CompletedTask;
+    public Task Stop() => Runtime is { } running ? stopping ??= Stop(running) : Task.CompletedTask;
+
+    private async Task Stop(Runtime running)
+    {
+        if (Model is { } model) model.StopNotices();
+        if (Popup is { } popup) popup.Notices = null;
+        var flush = Notices?.Flush(TimeSpan.FromSeconds(1)) ?? Task.CompletedTask;
+        await Task.WhenAll(flush, running.Stop());
+    }
 }

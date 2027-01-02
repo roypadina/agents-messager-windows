@@ -139,9 +139,10 @@ public sealed partial class Engine
 
     internal void Release(SessionState st)
     {
-        ForgetApprovals(st);
+        var ended = ForgetApprovals(st);
         st.HookWaiter?.Cont.SetResult(HookWaitResult.Replaced);
         foreach (var waiter in st.ReadWaiters.Values) waiter.Cont.SetResult([]);
+        foreach (var id in ended) NotifyRequestEnded(id, RequestEnd.Left);
     }
 
     internal bool Upsert(SessionInfo i, bool mcp = false, bool hooked = false)

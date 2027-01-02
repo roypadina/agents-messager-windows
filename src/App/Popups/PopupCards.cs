@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using PadinaDesign;
+using PadinaKit;
 
 namespace AgentsMessager.App;
 
@@ -156,7 +157,7 @@ internal static class PopupCards
 }
 
 /// <summary>Owns one library pop-up, including while Windows asks to defer it.</summary>
-internal sealed class PopupQueue : IDisposable
+internal sealed partial class PopupQueue : IDisposable
 {
     private readonly AppModel app;
     private readonly PopupModel session;
@@ -178,6 +179,7 @@ internal sealed class PopupQueue : IDisposable
     private bool scheduled;
     private bool disposed;
     private bool waitingForUser;
+    private long lastSessionPresentation;
 
     internal bool IsShowing => popup is not null;
 
@@ -196,12 +198,24 @@ internal sealed class PopupQueue : IDisposable
         Update();
     }
 
-    private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Schedule();
+    private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppModel.HiddenApprovals) or nameof(AppModel.HiddenFiles))
+            foreach (var (key, spot) in requestSpots)
+                if ((key.Approval ? app.HiddenApprovals : app.HiddenFiles).Contains(key.Id)) recorded.Remove(spot);
+        Schedule();
+    }
     private void Schedule()
     {
         if (scheduled || disposed) return;
         scheduled = true;
-        dispatcher.InvokeAsync(() => { scheduled = false; if (!disposed) Update(); }, DispatcherPriority.Background);
+        dispatcher.InvokeAsync(() =>
+        {
+            scheduled = false;
+            if (disposed) return;
+            Update();
+            HistoryChanged?.Invoke();
+        }, DispatcherPriority.Background);
     }
 
     private async void CheckSnoozes(object? sender, EventArgs args)
@@ -249,7 +263,7 @@ internal sealed class PopupQueue : IDisposable
         var askedFiles = app.AskedFiles;
         var files = app.FileCard is not { } next ? null  // while an approval or a sheet with files is open
             : askedFiles.Find(q => IsShown(false, q.Id) && !app.HiddenFiles.Contains(q.Id)) ?? next;
-        if (wideFiles != files?.Id) wideFiles = null;
+        if (wideFiles != files?.Id || files?.Plain != true) wideFiles = null;
         foreach (var key in requestSpots.Keys.Where(k => k.Approval
             ? !app.Approvals.Any(r => r.Id == k.Id)
             : !askedFiles.Any(q => q.Id == k.Id)).ToArray())
@@ -264,8 +278,19 @@ internal sealed class PopupQueue : IDisposable
         // Keep the card the user is already reading. Then show the highest-priority one still waiting.
         if (item is not null && (showingSpot == sessionSpot || approval is null && pairing is null && files is null))
         {
-            Show(sessionSpot!, item, () => PopupCards.Session(session, item, app), session.Seconds(),
-                reason => { if (reason is PDPopupCloseReason.TimedOut or PDPopupCloseReason.Dismissed) session.Dismiss(); });
+            var currentSpot = sessionSpot!;
+            if (lastSessionPresentation != session.Presentation)
+            {
+                lastSessionPresentation = session.Presentation;
+                recorded.Remove(currentSpot);
+            }
+            var entry = Notices.Session(session.NoticeId(item.ChatId), item);
+            Show(currentSpot, item, () => PopupCards.Session(session, item, app), session.Seconds(),
+                reason =>
+                {
+                    if (reason == PDPopupCloseReason.TimedOut) session.TimeOut();
+                    else if (reason == PDPopupCloseReason.Dismissed) session.Dismiss();
+                }, entry, () => session.PresentNotice(item));
         }
         else if (pairing is not null && (showingSpot == pairingSpot || approval is null && (files is null || showingSpot != fileSpot)))
         {
@@ -274,32 +299,53 @@ internal sealed class PopupQueue : IDisposable
                 if (app.Card?.Info is not { } current || current.Id != pairing.Id) return;
                 review(current);
                 // Another sheet can be in the way: then the card stays, and comes back when that sheet closes.
-                if (app.Pairing?.Info?.Id == current.Id) app.CloseCard();
+                if (app.Pairing?.Info?.Id == current.Id)
+                {
+                    PairingStep(NoticeWhat.Acted, "opened");
+                    app.CloseCard();
+                }
+            }
+            var entry = Notices.Pairing(pairing);
+            void PairingStep(string what, string? code = null) => app.Notices?.Step(entry.Id, what, NoticeWho.You, code);
+            void ClosePairing(string what, string? code = null)
+            {
+                PairingStep(what, code);
+                app.CloseCard();
             }
             Show(pairingSpot!, new PairingView(pairing.Id, pairing.PeerName, pairing.NameHint, pairing.NeedsCode, others),
-                () => PopupCards.Pairing(pairing, ApprovalText.More(others) ?? "", Review, app.CloseCard), 0,
-                reason => { if (reason == PDPopupCloseReason.Dismissed) app.CloseCard(); });
+                () => PopupCards.Pairing(pairing, ApprovalText.More(others) ?? "", Review, () => ClosePairing(NoticeWhat.Acted, "later")), 0,
+                reason => { if (reason == PDPopupCloseReason.Dismissed) ClosePairing(NoticeWhat.Dismissed); },
+                entry, () => app.PresentPairing(pairing));
         }
         else if (approval is not null)
         {
-            if (wide?.Request != approval.Id) wide = null;
+            if (wide?.Request != approval.Id || approval.Twin) wide = null;
+            var spot = RequestSpot(true, approval.Id);
+            var entry = Notices.Approval(approval);
             void Hide() { wide = null; app.HideApproval(approval.Id); }
             void Snooze(TimeSpan time) { wide = null; app.SnoozeApproval(approval.Id, time); }
             void Step(ApprovalScope? scope) { wide = scope is null ? null : (approval.Id, scope); Schedule(); }
             var step = wide?.Scope;
-            Show(RequestSpot(true, approval.Id), (approval, step),  // a new "+2 more" must not close an open menu
+            Show(spot, (approval, step),  // a new "+2 more" must not close an open menu
                 () => step is null ? PopupCards.Approval(approval, others, c => Decide(approval.Id, () => app.Decide(approval, c)),
                         () => { if (approval.Stable is { } id) app.Copy(id); }, Hide, Snooze, Step)
-                    : PopupCards.EveryAgent(approval, step, s => Decide(approval.Id, () => app.AllowEveryAgent(step, s)), () => Step(null), Hide, Snooze), 0,
-                reason => { if (reason == PDPopupCloseReason.Dismissed) Hide(); });
+                    : PopupCards.EveryAgent(approval, step, s =>
+                    {
+                        if (app.Approvals.Find(r => r.Id == approval.Id) is { Twin: false })
+                            Decide(approval.Id, () => app.AllowEveryAgent(step, s, approval.Id));
+                    }, () => Step(null), Hide, Snooze), 0,
+                reason => { if (reason == PDPopupCloseReason.Dismissed) Hide(); },
+                entry, () => { if (entry is not null) app.Notices?.Present(entry); });
         }
         else if (files is not null)
         {
             var step = wideFiles is not null;
+            var entry = Notices.Files(files);
             void Snooze(TimeSpan time) { wideFiles = null; app.SnoozeFiles(files.Id, time); }
             Show(fileSpot!, (FileCard.Signature(files), step),
                 () => PopupCards.Files(files, others, step, (choice, seconds) => Act(files, choice, seconds), Snooze), 0,
-                reason => { if (reason == PDPopupCloseReason.Dismissed) Act(files, FileChoice.Later, null); });
+                reason => { if (reason == PDPopupCloseReason.Dismissed) Act(files, FileChoice.Later, null); },
+                entry, () => app.PresentFiles(files));
         }
         else
             Clear();
@@ -312,7 +358,9 @@ internal sealed class PopupQueue : IDisposable
         {
             case FileChoice.Yes or FileChoice.No: Decide(q.Id, () => app.Answer(q, choice == FileChoice.Yes)); break;
             case FileChoice.Session: Decide(q.Id, () => app.AllowFiles(q.Use, q.Chat, q.Person, seconds)); break;
-            case FileChoice.AllowFor or FileChoice.AllowAlways: Decide(q.Id, () => app.AllowFiles(q.Use, null, q.Person, seconds)); break;
+            case FileChoice.AllowFor or FileChoice.AllowAlways:
+                if (app.AskedFiles.Find(f => f.Id == q.Id)?.Plain == true) Decide(q.Id, () => app.AllowFiles(q.Use, null, q.Person, seconds));
+                break;
             case FileChoice.Person or FileChoice.Back: wideFiles = choice == FileChoice.Person ? q.Id : null; Schedule(); break;
             case FileChoice.Show when q.Use == FileUse.Send: FileLookWindow.Show(q, app.Home, why => { app.Error = why; openChat(q.Chat); }); break;
             case FileChoice.Show: openChat(q.Chat); break;
@@ -339,6 +387,7 @@ internal sealed class PopupQueue : IDisposable
     {
         if (deciding is not null) return;
         deciding = id;
+        HistoryChanged?.Invoke();
         try { await answer(); }
         finally { deciding = null; Schedule(); }
     }
@@ -351,13 +400,16 @@ internal sealed class PopupQueue : IDisposable
         return button with { Run = Safe(button.Run), Items = button.Items?.Select(SafeEntry).ToArray() };
     }
 
-    private void Show(PDPopupSpot spot, object value, Func<PDPopupContent> content, int seconds, Action<PDPopupCloseReason> onClose)
+    private void Show(PDPopupSpot spot, object value, Func<PDPopupContent> content, int seconds, Action<PDPopupCloseReason> onClose,
+        NoticeEntry? entry, Action present)
     {
         if (showingSpot == spot && Equals(snapshot, value)) return;
         Clear();
         var token = new object();
         (showingSpot, snapshot, presentation) = (spot, value, token);
+        reservedNotice = entry;
         var card = content();
+        ObservePresentation(card.Sign, token, spot, entry, present);
         // A second click can land on the next card or its menu. Start the guard when the card is actually loaded,
         // including a card that Windows parked. A rejected action may close the window; its request stays pending.
         long? shownAt = null;
@@ -383,6 +435,7 @@ internal sealed class PopupQueue : IDisposable
         {
             if (reason == PDPopupCloseReason.AppClosed || !ReferenceEquals(presentation, token)) return;
             (popup, showingSpot, snapshot, presentation) = (null, null, null, null);
+            (reservedNotice, visibleNotice) = (null, null);
             onClose(reason);
             Schedule();
         }, spot: spot);
@@ -391,6 +444,7 @@ internal sealed class PopupQueue : IDisposable
     private void Clear()
     {
         presentation = null;
+        (reservedNotice, visibleNotice) = (null, null);
         popup?.Close();
         (popup, showingSpot, snapshot) = (null, null, null);
     }
