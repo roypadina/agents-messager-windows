@@ -40,13 +40,14 @@ public sealed class GuideTests
     public void FirstVersionOffersOnlyTheTour(bool existingInstall, GuideOpening expected)
     {
         const string version = "0.6.0";
+        var tour = GuidePages.Tour.Select(page => page with { Updated = null, Changed = null }).ToArray(); // as that version had it
         var store = new GuideStore(new KitStore(null));
         var plan = GuideSchedule.Plan(store, GuidePages.News, version, existingInstall, quietLaunch: false);
         Assert.Equal(expected, plan.Opening);
         Assert.Empty(GuideSchedule.PendingNews(store, GuidePages.News, version));
-        Assert.All(GuidePages.Tour, page => Assert.Null(GuideSchedule.TourCapsule(page, store.TourSeenVersion)));
+        Assert.All(tour, page => Assert.Null(GuideSchedule.TourCapsule(page, store.TourSeenVersion)));
         GuideSchedule.ClosedTour(store, version);
-        Assert.All(GuidePages.Tour, page => Assert.Null(GuideSchedule.TourCapsule(page, store.TourSeenVersion)));
+        Assert.All(tour, page => Assert.Null(GuideSchedule.TourCapsule(page, store.TourSeenVersion)));
     }
 
     [Fact]
