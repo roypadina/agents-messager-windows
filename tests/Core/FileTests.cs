@@ -136,7 +136,7 @@ public sealed class FileTests : EngineTestCase
         switch (action)
         {
             case "save": await b.E.SaveFiles(chat, q.Message!); break;
-            case "standing yes": await b.E.AllowFiles(FileUse.Save, chat, q.Person); break;
+            case "standing yes": await b.E.AllowFiles(FileUse.Save, chat, q.Person, seen: q); break;
             case "refuse": await b.E.RefuseFiles(chat, q.Message!); break;
             case "end": await b.E.Terminate(chat); break;
         }
@@ -558,9 +558,19 @@ public sealed class FileTests : EngineTestCase
         await b.E.RevokeFiles((await b.E.FileAllowances())[0].Id);
         await Arrived(a, b, id, Write("two.png", "MZ\0\0"));
         var m = (await Last(b))!.Id;
+        var drawn = Assert.Single(await b.E.FileQuestions());
+        Assert.True(drawn.Plain);
         await b.E.SaveFiles(id, m);
         await Eventually("asked again", async () => (await Asked())?.Lies == true);
         Assert.Equal(FileState.Waiting, await State(b));
+
+        // A second click on the old card is no yes to the warning.
+        await Assert.ThrowsAsync<ApprovalChanged>(() => b.E.SaveFiles(id, m, drawn.Shown));
+        Assert.Equal(FileState.Waiting, await State(b));
+        foreach (var chat in new[] { null, id })
+            await Assert.ThrowsAsync<ApprovalChanged>(() => b.E.AllowFiles(FileUse.Save, chat, a.Pub, seen: drawn));
+        Assert.Empty(await b.E.FileAllowances());
+
         await b.E.SaveFiles(id, m);
         await Eventually("saved", async () => await State(b) == FileState.Saved);
         // a token inside, under a standing yes

@@ -53,6 +53,34 @@ public sealed class ApprovalTests : World
     });
 
     [Fact]
+    public Task AClickOnACardThatIsOutOfDateAllowsNothingAndSaysSo() => UiThread.Run(async () =>
+    {
+        var (dana, chat) = await ApprovalFixture();
+        await Assert.ThrowsAsync<ApprovalWait>(() => dana.Engine.Join(chat, "d1"));
+        await dana.Model.Refresh();
+        var drawn = Assert.IsType<ApprovalRequest>(dana.Model.ApprovalCard);
+        await dana.Engine.Hello(new SessionInfo
+        {
+            Id = "other", Agent = drawn.Agent, Cwd = UserFolder("Projects"), Stable = drawn.Stable
+        });
+
+        Assert.False(await dana.Model.AllowEveryAgent(ApprovalScope.Session(chat), null, seen: drawn));
+        Assert.Empty(dana.Model.Wide);
+        Assert.Null(dana.Model.Error);
+        Assert.Equal(drawn.Id, dana.Model.LookAgain);
+        var now = Assert.IsType<ApprovalRequest>(dana.Model.ApprovalCard);
+        Assert.Equal(drawn.Id, now.Id);
+        Assert.True(now.Twin);
+        Assert.StartsWith("Nothing was allowed: this is new since you clicked. Another running agent",
+            ApprovalText.Lasts(now, changed: true));
+
+        await dana.Model.Decide(now, ApprovalChoice.Once);
+        Assert.Null(dana.Model.LookAgain);
+        Assert.Null(dana.Model.Error);
+        Assert.DoesNotContain(dana.Model.Approvals, r => r.Id == drawn.Id);
+    });
+
+    [Fact]
     public Task ApprovalSnoozeKeepsTheRequestAndReviewCancelsTheWake() => UiThread.Run(async () =>
     {
         var (dana, _) = await ApprovalFixture();
@@ -96,7 +124,7 @@ public sealed class ApprovalTests : World
         Assert.Equal("invoices-agent wants to use a session", ApprovalText.Headline(r));
         Assert.Equal("\u201CExport\u201D with Noam", ApprovalText.Title(r));
         Assert.Equal("claude · " + Path.Combine("~", "Projects"), ApprovalText.Place(r));
-        Assert.Equal("Allow once lasts until the agent disconnects.", ApprovalText.Lasts(r));
+        Assert.Equal("Allow once lasts until the agent disconnects or starts a new session.", ApprovalText.Lasts(r));
         Assert.Equal("This agent has no session id of its own: allowed only while it runs.", ApprovalText.Lasts(r with { Remembers = false }));
         Assert.Equal("invoices-agent wants to start a session", ApprovalText.Headline(r with { ChatId = null }));
         Assert.Equal("Allow once covers this one new session.", ApprovalText.Lasts(r with { ChatId = null }));

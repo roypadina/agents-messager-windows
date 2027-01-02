@@ -373,13 +373,13 @@ internal sealed class TranscriptView : Grid
             body.Children.Add(new PDFlow(6, new PDButton(expanded ? "Show less" : lines > 1 ? $"Show all {lines} lines" : "Show all",
                 Toggle, expanded ? "Show the first lines only" : "Show the whole message", small: true,
                 glyph: expanded ? PDGlyph.Up : PDGlyph.Down).Id("long-" + msg.Id)));
-        if (attached is { } rows)
-            foreach (var row in rows)
+        if (attached is { } rows && msg.Files is { } sent)
+            foreach (var (row, file) in rows.Zip(sent))
             {
                 Task<BitmapSource?>? picture = null;
                 if (row is { Path: { } path, Kind: FileKind.Picture } && !pictures.TryGetValue(path, out picture))
                     pictures[path] = picture = Task.Run(() => FilePreview.Of(path));
-                body.Children.Add(FileViews.Card(row, Shown.Plain(who), () => files?.Save(msg.Id, row.Id), () => files?.Refuse(msg.Id, row.Id), files is { } f ? f.Reveal : _ => { }, picture));
+                body.Children.Add(FileViews.Card(row, Shown.Plain(who), () => files?.Save(msg.Id, file), () => files?.Refuse(msg.Id, row.Id), files is { } f ? f.Reveal : _ => { }, picture));
             }
         body.Children.Add(new PDFlow(5,
             Text("Sent " + Transcript.Clock(msg.Ts), PDFont.Small, PDColor.SecondaryInk),

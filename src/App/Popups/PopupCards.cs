@@ -60,7 +60,7 @@ internal static class PopupCards
     }
 
     internal static PDPopupContent Approval(ApprovalRequest request, int more, Action<ApprovalChoice> decide,
-        Action copyId, Action hide, Action<TimeSpan> snooze, Action<ApprovalScope>? widen = null)
+        Action copyId, Action hide, Action<TimeSpan> snooze, Action<ApprovalScope>? widen = null, bool changed = false)
     {
         // A change to the user's settings: yes or no. Once it is made, there is nothing to time.
         var buttons = request.Change is not null ? new List<PDPopupButton> { new("Allow", () => decide(ApprovalChoice.Once), PDButtonKind.Filled) } : new()
@@ -87,7 +87,7 @@ internal static class PopupCards
         {
             Text = ApprovalText.Title(request),
             Line = PD.V(2, place, request.Stable is { } id ? ApprovalId(id) : PanelParts.Hint(ApprovalText.NoSessionId)),
-            Note = ApprovalText.Lasts(request),
+            Note = ApprovalText.Lasts(request, changed),
             Pill = new PDPill("Needs you", PDGlyph.Shield, PDRole.Turn, filled: true),
             More = ApprovalText.More(more) ?? "", Buttons = buttons,
         };
@@ -110,9 +110,9 @@ internal static class PopupCards
     }
 
     /// <summary>The question about files, or its second step (`wide`). `act`: the button, and the seconds of a menu (null = always).</summary>
-    internal static PDPopupContent Files(FileQuestion q, int more, bool wide, Action<FileChoice, double?> act, Action<TimeSpan> snooze)
+    internal static PDPopupContent Files(FileQuestion q, int more, bool wide, Action<FileChoice, double?> act, Action<TimeSpan> snooze, bool changed = false)
     {
-        var card = wide ? FileCard.Wide(q) : FileCard.Of(q);
+        var card = wide ? FileCard.Wide(q) : FileCard.Of(q, changed);
         PDMenuEntry Time(FileOffer o, string label, double? seconds) => new(label, () => act(o.Choice, seconds));
         return new(new PDSign(PDMark.Square, PDGlyph.File, 44), card.Headline)
         {
@@ -256,7 +256,8 @@ internal sealed partial class PopupQueue : IDisposable
         var askedFiles = app.AskedFiles;
         var files = app.FileCard is not { } next ? null  // while an approval or a sheet with files is open
             : askedFiles.Find(q => IsShown(false, q.Id) && !app.HiddenFiles.Contains(q.Id)) ?? next;
-        if (wideFiles != files?.Id || files?.Plain != true) wideFiles = null;
+        var filesChanged = files is not null && app.LookAgain == files.Id;
+        if (wideFiles != files?.Id || files?.Plain != true || filesChanged) wideFiles = null;
         foreach (var key in requestSpots.Keys.Where(k => k.Approval
             ? !app.Approvals.Any(r => r.Id == k.Id)
             : !askedFiles.Any(q => q.Id == k.Id)).ToArray())
@@ -306,21 +307,24 @@ internal sealed partial class PopupQueue : IDisposable
         }
         else if (approval is not null)
         {
-            if (wide?.Request != approval.Id || approval.Twin) wide = null;
+            var changed = app.LookAgain == approval.Id;
+            if (wide?.Request != approval.Id || approval.Twin || changed) wide = null;
             var spot = RequestSpot(true, approval.Id);
             var entry = Notices.Approval(approval);
             void Hide() { wide = null; app.HideApproval(approval.Id); }
             void Snooze(TimeSpan time) { wide = null; app.SnoozeApproval(approval.Id, time); }
-            void Step(ApprovalScope? scope) { wide = scope is null ? null : (approval.Id, scope); Schedule(); }
+            void Step(ApprovalScope? scope)
+            {
+                app.LookAgain = null;
+                wide = scope is null ? null : (approval.Id, scope);
+                Schedule();
+            }
             var step = wide?.Scope;
-            Show(spot, (approval, step),  // a new "+2 more" must not close an open menu
+            Show(spot, (approval, step, changed),  // a new "+2 more" must not close an open menu
                 () => step is null ? PopupCards.Approval(approval, others, c => Decide(approval.Id, () => app.Decide(approval, c)),
-                        () => { if (approval.Stable is { } id) app.Copy(id); }, Hide, Snooze, Step)
-                    : PopupCards.EveryAgent(approval, step, s =>
-                    {
-                        if (app.Approvals.Find(r => r.Id == approval.Id) is { Twin: false })
-                            Decide(approval.Id, () => app.AllowEveryAgent(step, s, approval.Id));
-                    }, () => Step(null), Hide, Snooze), 0,
+                        () => { if (approval.Stable is { } id) app.Copy(id); }, Hide, Snooze, Step, changed)
+                    : PopupCards.EveryAgent(approval, step, s => Decide(approval.Id, () => app.AllowEveryAgent(step, s, approval)),
+                        () => Step(null), Hide, Snooze), 0,
                 reason => { if (reason == PDPopupCloseReason.Dismissed) Hide(); },
                 entry, () => { if (entry is not null) app.Notices?.Present(entry); });
         }
@@ -329,8 +333,8 @@ internal sealed partial class PopupQueue : IDisposable
             var step = wideFiles is not null;
             var entry = Notices.Files(files);
             void Snooze(TimeSpan time) { wideFiles = null; app.SnoozeFiles(files.Id, time); }
-            Show(fileSpot!, (FileCard.Signature(files), step),
-                () => PopupCards.Files(files, others, step, (choice, seconds) => Act(files, choice, seconds), Snooze), 0,
+            Show(fileSpot!, (files with { Items = [] }, new Rows<FileQuestion.Item>(files.Items), step, filesChanged),
+                () => PopupCards.Files(files, others, step, (choice, seconds) => Act(files, choice, seconds), Snooze, filesChanged), 0,
                 reason => { if (reason == PDPopupCloseReason.Dismissed) Act(files, FileChoice.Later, null); },
                 entry, () => app.PresentFiles(files));
         }
@@ -344,11 +348,15 @@ internal sealed partial class PopupQueue : IDisposable
         switch (choice)
         {
             case FileChoice.Yes or FileChoice.No: Decide(q.Id, () => app.Answer(q, choice == FileChoice.Yes)); break;
-            case FileChoice.Session: Decide(q.Id, () => app.AllowFiles(q.Use, q.Chat, q.Person, seconds)); break;
+            case FileChoice.Session: Decide(q.Id, () => app.AllowFiles(q.Use, q.Chat, q.Person, seconds, q)); break;
             case FileChoice.AllowFor or FileChoice.AllowAlways:
-                if (app.AskedFiles.Find(f => f.Id == q.Id)?.Plain == true) Decide(q.Id, () => app.AllowFiles(q.Use, null, q.Person, seconds));
+                Decide(q.Id, () => app.AllowFiles(q.Use, null, q.Person, seconds, q));
                 break;
-            case FileChoice.Person or FileChoice.Back: wideFiles = choice == FileChoice.Person ? q.Id : null; Schedule(); break;
+            case FileChoice.Person or FileChoice.Back:
+                app.LookAgain = null;
+                wideFiles = choice == FileChoice.Person ? q.Id : null;
+                Schedule();
+                break;
             case FileChoice.Show when q.Use == FileUse.Send: FileLookWindow.Show(q, app.Home, why => { app.Error = why; openChat(q.Chat); }); break;
             case FileChoice.Show: openChat(q.Chat); break;
             case FileChoice.Review: app.ReviewingFiles = q.Id; openChat(q.Chat); break;

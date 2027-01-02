@@ -91,7 +91,7 @@ sealed class Seed : EngineTestCase
         try { await a.E.RequireApproval(created.ChatId, agent.Id); }
         catch (ApprovalWait wait) when (!wait.Denied) { }
         var request = (await a.E.ApprovalRequests()).Single();
-        await a.E.DecideApproval(request.Id, ApprovalChoice.Always);
+        await a.E.DecideApproval(request, ApprovalChoice.Always);
         if ((await a.E.SavedApprovals()).Single().ChatId != created.ChatId)
             throw new InvalidOperationException("The fixture did not save its approval.");
         await a.E.AllowFiles(FileUse.Send, created.ChatId, b.Pub);

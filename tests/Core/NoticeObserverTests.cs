@@ -66,7 +66,7 @@ public sealed class NoticeObserverTests : EngineTestCase
         var clicked = asks.Single(r => r.SessionId == "second").Id;
         var events = new Dictionary<string, RequestEnd>();
         await b.E.SetNoticeObservers((id, ended) => events.Add(id, ended), null, null);
-        await b.E.AllowEveryAgent(ApprovalScope.Session(chat), noticeRequestId: clicked);
+        await b.E.AllowEveryAgent(ApprovalScope.Session(chat), seen: asks.Single(r => r.Id == clicked));
         Assert.Equal(RequestEnd.Allowed, events[clicked]);
         Assert.Equal(RequestEnd.Answered, events[asks.Single(r => r.Id != clicked).Id]);
     }

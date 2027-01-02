@@ -69,9 +69,12 @@ public static class ApprovalText
     /// <summary>In place of the session id, for an agent that has none.</summary>
     public const string NoSessionId = "This agent has no session id of its own.";
     /// <summary>What allowing it means for this request.</summary>
-    public static string Lasts(ApprovalRequest r) => r.Change is { } c ? Words(c).Then
+    public static string Lasts(ApprovalRequest r, bool changed = false) =>
+        (changed ? Changed + " " : "") + (r.Change is { } c ? Words(c).Then
         : r.Twin ? "Another running agent has the same session ID, so saved approvals do not count now. They count again when only one of the two runs."
         : IsNew(r) ? "Allow once covers this one new session."
-        : r.Remembers ? "Allow once lasts until the agent disconnects."
-        : "This agent has no session id of its own: allowed only while it runs.";
+        : r.Remembers ? "Allow once lasts until the agent disconnects or starts a new session."
+        : "This agent has no session id of its own: allowed only while it runs.");
+
+    internal const string Changed = "Nothing was allowed: this is new since you clicked.";
 }

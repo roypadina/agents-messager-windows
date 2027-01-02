@@ -77,6 +77,12 @@ public sealed partial class Engine
         var output = new List<string>();
         if (!st.Excluded)
         {
+            var moved = st.Notices.IndexOf(Doorbell.Moved);
+            if (moved >= 0)
+            {
+                output.Add(Doorbell.Moved);  // a new session reads it at its start: no ring
+                st = st with { Notices = st.Notices.RemoveAt(moved) };
+            }
             foreach (var id in st.Joined.Keys.Order(StringComparer.Ordinal))
             {
                 if (!IsAllowed(st, id)) continue;
@@ -158,18 +164,24 @@ public sealed partial class Engine
 
         if (Sessions.TryGetValue(i.Id, out var st))
         {
-            if (i.Pid is not null && i.Pid != st.Info.Pid && PidDead(st))  // a new agent under this name
-                st = st with { AllowedOnce = [], Denied = [], Permits = ImmutableDictionary<string, ApprovalChoice>.Empty };
+            var fresh = i.Pid is not null && i.Pid != st.Info.Pid && PidDead(st);  // a new agent under this name
+            // What was asked and allowed belongs to another session. An ID that is only the name says nothing about which one it is.
+            var moved = fresh && (i.Stable is null || i.Stable == i.Id || i.Stable != st.Info.Stable);
+            if (fresh)
+                st = st with { Denied = [] };
             var info = st.Info with { Cwd = i.Cwd, Pid = i.Pid ?? st.Info.Pid, Name = i.Name ?? st.Info.Name,
                 Title = i.Title ?? st.Info.Title };
             var lastSeen = Clock();
             var learned = false;
-            // The MCP server's env id goes stale on /clear. Once a hook reports it, hooks win.
-            if (i.Stable is not null && (hooked || info.Stable is null) && info.Stable != i.Stable)
+            // The MCP server's env id goes stale on /clear. Once a hook reports it, hooks win. Without hooks the last one counts (a thread switch).
+            if ((fresh || (i.Stable is not null && (hooked || !st.Hooked || info.Stable is null))) && info.Stable != i.Stable)
             {
+                moved |= info.Stable is not null;
                 info = info with { Stable = i.Stable };
                 learned = true;
             }
+            if (fresh || moved)
+                st = st with { AllowedOnce = [], Permits = ImmutableDictionary<string, ApprovalChoice>.Empty };  // a no stays on the same process
             foreach (var spec in i.Wake)
             {
                 if (info.Wake.Contains(spec)) continue;
@@ -180,6 +192,7 @@ public sealed partial class Engine
             Sessions[i.Id] = st with { Info = info, Name = st.Name ?? i.Name, LastSeen = lastSeen,
                 Excluded = IsExcluded(i.Cwd), Mcp = st.Mcp || mcp, Hooked = st.Hooked || hooked };
             if (learned) SaveSession(i.Id);
+            if (moved) EndMovedRequests(i.Id);
         }
         else
         {

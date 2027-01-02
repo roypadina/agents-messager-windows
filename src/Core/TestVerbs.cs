@@ -124,7 +124,7 @@ public static class TestVerbs
                 if (question.Use == FileUse.Send)
                     await engine.AnswerSend(question.Id, yes);
                 else if (yes)
-                    await engine.SaveFiles(question.Chat, question.Message!);
+                    await engine.SaveFiles(question.Chat, question.Message!, question.Shown);
                 else
                     await engine.RefuseFiles(question.Chat, question.Message!);
                 return "ok";

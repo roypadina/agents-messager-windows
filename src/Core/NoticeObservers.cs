@@ -1,6 +1,6 @@
 namespace AgentsMessager;
 
-public enum RequestEnd { Allowed, Denied, Answered, Left, Off, Elsewhere }
+public enum RequestEnd { Allowed, Denied, Answered, Left, Off, Elsewhere, Moved }
 
 public readonly record struct FileQuestionEnd(FileQuestionEnd.Kind What, string? Item = null, bool Asked = false)
 {

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The second step "every agent" or "all sessions" closes when a warning comes up for that request: another running agent with the same session ID, or a file that is not an everyday one.
+- What you allow counts only for the agent session that asked. After you clear an agent's session, its open question closes and you are asked again for the new session. "Allow once" ends then too.
+- What you allow counts only for what its card showed. If a warning comes up just as you click, nothing is allowed and the card shows you what is new. What you have already allowed stays as it is.
 
 ## [0.6.2] - 2026-12-30
 

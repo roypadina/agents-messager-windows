@@ -301,6 +301,22 @@ public sealed partial class Engine
         }
     }
 
+    /// <summary>Close the old session's questions. RequestHeld asks again for chats the new one is still in.</summary>
+    private void EndMovedRequests(string sid)
+    {
+        var ended = Requests.Values.Where(r => r.SessionId == sid).ToArray();
+        if (ended.Length == 0)
+            return;
+        foreach (var r in ended)
+        {
+            Requests.Remove(r.Id);
+            NotifyRequestEnded(r.Id, RequestEnd.Moved);
+        }
+        ChangeHeld(sid, st => ended.Any(r => r.ChatId is null || !st.Joined.ContainsKey(r.ChatId))
+            ? st with { Notices = st.Notices.Add(Doorbell.Moved) } : st);
+        OnChange?.Invoke();
+    }
+
     /// <summary>A session is gone: its requests, its once-approvals (they lived on it) and the approvals tied to its process.</summary>
     internal string[] ForgetApprovals(SessionState of)
     {
@@ -411,14 +427,35 @@ public sealed partial class Engine
     public Task<ImmutableList<ApprovalRequest>> ApprovalRequests() => On(Shown);
 
     private ImmutableList<ApprovalRequest> Shown() => [.. Requests.Values
-        .Select(r => r with { Twin = r.Change is null && Sessions.TryGetValue(r.SessionId, out var st) && HasTwin(st) })
+        .Select(AsItIsNow)
         .OrderBy(r => r.At).ThenBy(r => r.Id, StringComparer.Ordinal)];
 
-    /// <summary>The user's answer (the app's buttons only). The agent is told by the same push as a message doorbell.</summary>
-    public Task DecideApproval(string id, ApprovalChoice choice) => On(() =>
+    private ApprovalRequest AsItIsNow(ApprovalRequest r) => Sessions.TryGetValue(r.SessionId, out var st)
+        ? r with { Twin = r.Change is null && HasTwin(st), Stable = st.Info.Stable, Remembers = !AgentKey(st.Info).Ephemeral }
+        : r;
+
+    /// <summary>A yes counts for what the card showed. A warning that went away is no reason to ask again.</summary>
+    private void CheckApproval(ApprovalRequest seen)
+    {
+        if (!Requests.TryGetValue(seen.Id, out var r))
+            throw new AMError("this request is gone (already answered, or the agent left or went on with another session)");
+        var now = AsItIsNow(r);
+        if (!now.Twin)
+            seen = seen with { Twin = false };
+        if (seen == now)
+            return;
+        OnChange?.Invoke();
+        throw new ApprovalChanged();
+    }
+
+    /// <summary>The user's answer to the request as the card showed it. The agent is told by the same push as a message doorbell.</summary>
+    public Task DecideApproval(ApprovalRequest seen, ApprovalChoice choice) => On(() =>
     {
         if (choice.Kind == ApprovalChoice.ChoiceKind.Until && !(choice.Seconds > 0))
             throw new AMError("the time must be positive");
+        if (choice.Kind != ApprovalChoice.ChoiceKind.Deny)
+            CheckApproval(seen);
+        var id = seen.Id;
         if (!Requests.Remove(id, out var r))
             throw new AMError("this request is gone (already answered, or the agent left)");
         try
@@ -611,10 +648,12 @@ public sealed partial class Engine
     private static string Words(ApprovalRule r) => r.Scope == ApprovalRule.Session ? "this session" : "every session with this person";
 
     /// <summary>The user lets every agent on this computer use one session, or all with one person (the app's buttons only). A later yes undoes an earlier no.</summary>
-    public Task AllowEveryAgent(ApprovalScope scope, double? seconds = null, string? noticeRequestId = null) => On(() =>
+    public Task AllowEveryAgent(ApprovalScope scope, double? seconds = null, ApprovalRequest? seen = null) => On(() =>
     {
         if (!ApprovalOn)
             throw new AMError("agent approvals are off: every agent can use your sessions");
+        if (seen is not null)
+            CheckApproval(seen);
         if (seconds is { } s && !(s > 0))
             throw new AMError("the time must be positive");
         var ch = scope.Chat is { } id ? FindChatCore(id) : null;
@@ -645,7 +684,7 @@ public sealed partial class Engine
             Sessions[sid] = st with { Denied = st.Denied.Except(st.Denied.Where(t => Covered(t) || ch is null && t.StartsWith(fresh, StringComparison.Ordinal))) };
         NoteActCore($"allowed every agent on this computer: {Words(rule)}, {(rule.Until is null ? "always" : "for a time")}", by: "app", chat: rule.Chat);
         var asked = Requests.Values.Select(r => (r.SessionId, r.ChatId)).ToHashSet();
-        DropAnswered(noticeRequestId);
+        DropAnswered(seen?.Id);
         foreach (var (sid, chats) in held)
         {
             foreach (var chat in chats)

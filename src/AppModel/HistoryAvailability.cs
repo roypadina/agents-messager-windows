@@ -57,6 +57,7 @@ internal readonly record struct HistoryAvailability(
         return reason?.Code switch
         {
             "left" => "The agent left.",
+            "moved" => "The agent went on with a new session.",
             "off" => "Approvals were switched off.",
             "takenBack" => "The files were taken back.",
             "expired" => "The files expired.",

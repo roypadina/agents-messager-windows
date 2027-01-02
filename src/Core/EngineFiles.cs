@@ -183,6 +183,20 @@ public sealed record FileQuestion
     public required DateTimeOffset At { get; init; }
     /// <summary>A yes for more than these can be offered: every file here would be covered by it.</summary>
     public bool Plain => Items.All(i => !i.Unusual && i.Secret is null);
+
+    /// <summary>Each file's ID and the reason it was shown with, for SaveFiles.</summary>
+    public IReadOnlyDictionary<string, string?> Shown
+    {
+        get
+        {
+            var shown = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var item in Items)
+                shown.TryAdd(item.Id, item.Note);
+            return shown;
+        }
+    }
+
+    internal bool SameAs(FileQuestion other) => this with { Items = other.Items } == other && Items.SequenceEqual(other.Items);
 }
 
 /// <summary>`Done`, `Total`: pieces. `Why`: it stands still, why.</summary>
@@ -271,12 +285,21 @@ public sealed partial class Engine
 
     /// <summary>
     /// "Allow for this session" (`chat`) or for this person, for `seconds` or until taken back. `own`: "my own computer", unusual files too.
-    /// Files that already wait and are covered by it go on.
+    /// Files that already wait and are covered by it go on. Seen is the question as the card showed it.
     /// </summary>
-    public Task AllowFiles(FileUse use, string? chat, string person, double? seconds = null, bool own = false) => On(() =>
+    public Task AllowFiles(FileUse use, string? chat, string person, double? seconds = null, bool own = false, FileQuestion? seen = null) => On(() =>
     {
         if (seconds is { } time && !(time > 0))
             throw new AMError("the time must be positive");
+        if (seen is not null)
+        {
+            var now = FileQuestionsCore().Find(q => q.Id == seen.Id) ?? throw new AMError("this question is closed");
+            if (!now.SameAs(seen))
+            {
+                OnChange?.Invoke();
+                throw new ApprovalChanged();
+            }
+        }
         if (S.Connections.GetValueOrDefault(person) is not { State: ConnState.Active, Blocked: not true } c)
             throw new AMError("you are not connected with this person now");
         string? id = null;
@@ -987,15 +1010,22 @@ public sealed partial class Engine
         RunSaves();
     }
 
-    /// <summary>The user's yes for these files (`ids` null: all of the message that wait). The app's buttons only.</summary>
-    public Task SaveFiles(string chat, string message, IReadOnlyCollection<string>? ids = null) => On(() =>
+    /// <summary>The user's yes for these files. Shown gives each file's ID and the reason it was shown with, null for none.</summary>
+    public Task SaveFiles(string chat, string message, IReadOnlyDictionary<string, string?> shown) => On(() =>
     {
         var ch = FindChatCore(chat);
         if (ch.State is not (ChatState.Open or ChatState.Paused))
             throw new AMError(ch.State == ChatState.Request ? "let one of your agents join this session first, then save its files" : "this session has ended");
-        foreach (var f in ch.Messages.Find(m => m.Id == message && !m.Mine)?.Files ?? [])
-            if (ids?.Contains(f.Ref.Id) != false && f.State(mine: false) == FileState.Waiting && FileWork.Queue.All(q => q.Id != f.Ref.Id) && !FileWork.Progress.ContainsKey(f.Ref.Id))
-                FileWork.Queue.Add((ch.Info.Id, message, f.Ref.Id, true));
+        var waiting = (ch.Messages.Find(m => m.Id == message && !m.Mine)?.Files ?? []).FindAll(f =>
+            shown.ContainsKey(f.Ref.Id) && f.State(mine: false) == FileState.Waiting &&
+            FileWork.Queue.All(q => q.Id != f.Ref.Id) && !FileWork.Progress.ContainsKey(f.Ref.Id));
+        if (waiting.Any(f => shown[f.Ref.Id] != f.Mark?.Why))
+        {
+            OnChange?.Invoke();
+            throw new ApprovalChanged();
+        }
+        foreach (var f in waiting)
+            FileWork.Queue.Add((ch.Info.Id, message, f.Ref.Id, true));
         RunSaves();
         OnChange?.Invoke();
     });

@@ -268,7 +268,7 @@ public sealed class FileScreenTests : World
         var row = FileRow.Of(msg.Files![0], msg, "Noam", null, canSave: true, Clock.Date);
         Assert.Equal(("notes.txt", true, true), (row.Name, row.Saves, row.Again));
         Assert.StartsWith("Not saved yet: ", row.Status);
-        await m.SaveFile(f.Chat, msg.Id, msg.Files[0].Ref.Id);
+        await m.SaveFile(f.Chat, msg.Id, msg.Files[0]);
         await Eventually("saved", async () => { await m.Refresh(); return m.Chat(f.Chat)!.Messages[^1].Files![0].State(mine: false) == FileState.Saved; });
         msg = m.Chat(f.Chat)!.Messages[^1];
         row = FileRow.Of(msg.Files![0], msg, "Noam", null, canSave: true, Clock.Date);

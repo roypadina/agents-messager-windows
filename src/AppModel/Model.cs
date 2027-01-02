@@ -172,7 +172,7 @@ public sealed partial class AppModel : Observable
         a with { Chats = b.Chats, Wake = b.Wake } == b && a.Chats.SequenceEqual(b.Chats) && a.Wake.SequenceEqual(b.Wake);
     private static bool Same(SessionInfo a, SessionInfo b) => a with { Wake = b.Wake } == b && a.Wake.SequenceEqual(b.Wake);
 
-    private static bool Same(FileQuestion a, FileQuestion b) => a with { Items = b.Items } == b && a.Items.SequenceEqual(b.Items);
+    private static bool Same(FileQuestion a, FileQuestion b) => a.SameAs(b);
     private static bool Same(FileUpload a, FileUpload b) => a with { Names = b.Names } == b && a.Names.SequenceEqual(b.Names);
 
     /// <summary>What is computed from a list changes with it.</summary>
@@ -302,9 +302,10 @@ public sealed partial class AppModel : Observable
 
     // MARK: Actions
 
-    private async Task Run(Func<Task> body)
+    private async Task Run(Func<Task> body, string? question = null)
     {
         try { await body(); }
+        catch (ApprovalChanged) when (question is not null) { LookAgain = question; }
         catch (Exception e) { Error = Shown.ErrorText(e); }
         await Refresh();
     }
@@ -466,16 +467,19 @@ public sealed partial class AppModel : Observable
     public ImmutableList<AllowedAgent> AllowedIn(string chat) => [.. Allowed.Where(a => a.ChatId == chat)];
     public Task RevokeAllowed(AllowedAgent a) => Run(() => Engine.RevokeAllowed(a.Id));
     public WideApproval? WideFor(ApprovalScope scope) => Wide.Find(w => w.Scope == scope);
-    public async Task<bool> AllowEveryAgent(ApprovalScope scope, double? seconds, string? noticeRequestId = null)
+    public async Task<bool> AllowEveryAgent(ApprovalScope scope, double? seconds, ApprovalRequest? seen = null)
     {
+        LookAgain = null;
         var done = false;
-        await Run(async () => { await Engine.AllowEveryAgent(scope, seconds, noticeRequestId); done = true; });
+        await Run(async () => { await Engine.AllowEveryAgent(scope, seconds, seen); done = true; }, seen?.Id);
         return done;
     }
     public Task RevokeEveryAgent(WideApproval w) => Run(() => Engine.RevokeEveryAgent(w.Id));
 
     /// <summary>The request the pop-up shows: the oldest one the user has not sent away with Later.</summary>
     public ApprovalRequest? ApprovalCard => Approvals.FirstOrDefault(r => !HiddenApprovals.Contains(r.Id));
+    /// <summary>The question whose yes did not count because something about it is new.</summary>
+    public string? LookAgain { get; set => Set(ref field, value); }
     public void HideApproval(string id)
     {
         approvalSnoozes.Cancel(id);
@@ -498,7 +502,11 @@ public sealed partial class AppModel : Observable
         approvalSnoozes.CancelAll();
         HiddenApprovals = [];
     }
-    public Task Decide(ApprovalRequest r, ApprovalChoice choice) => Run(() => Engine.DecideApproval(r.Id, choice));
+    public Task Decide(ApprovalRequest r, ApprovalChoice choice)
+    {
+        LookAgain = null;
+        return Run(() => Engine.DecideApproval(r, choice), r.Id);
+    }
 
     // MARK: Files
 
@@ -541,23 +549,26 @@ public sealed partial class AppModel : Observable
     /// <summary>For the files the user saw: one that came to the question meanwhile is asked about again.</summary>
     public async Task Answer(FileQuestion q, bool yes)
     {
-        var ids = q.Items.ConvertAll(i => i.Id);
+        LookAgain = null;
         AnsweringFiles = AnsweringFiles.Add(q.Id);
         try
         {
             await Run(() => q.Use == FileUse.Send ? Engine.AnswerSend(q.Id, yes)
-                : yes ? Engine.SaveFiles(q.Chat, q.Message!, ids) : Engine.RefuseFiles(q.Chat, q.Message!, ids));
+                : yes ? Engine.SaveFiles(q.Chat, q.Message!, q.Shown)
+                : Engine.RefuseFiles(q.Chat, q.Message!, q.Items.ConvertAll(i => i.Id)), q.Id);
         }
         finally { AnsweringFiles = AnsweringFiles.Remove(q.Id); }
         // The same question can come back ("there is a key in it"): then the pop-up asks, the sheet may have no window any more.
         if (ReviewingFiles == q.Id) ReviewingFiles = null;
     }
-    public Task SaveFile(string chat, string message, string file) => Run(() => Engine.SaveFiles(chat, message, [file]));
+    public Task SaveFile(string chat, string message, FileItem file) =>
+        Run(() => Engine.SaveFiles(chat, message, new Dictionary<string, string?> { [file.Ref.Id] = file.Mark?.Why }));
     public Task RefuseFile(string chat, string message, string file) => Run(() => Engine.RefuseFiles(chat, message, [file]));
-    public async Task<bool> AllowFiles(FileUse use, string? chat, string person, double? seconds)
+    public async Task<bool> AllowFiles(FileUse use, string? chat, string person, double? seconds, FileQuestion? seen = null)
     {
+        LookAgain = null;
         var done = false;
-        await Run(async () => { await Engine.AllowFiles(use, chat, person, seconds); done = true; });
+        await Run(async () => { await Engine.AllowFiles(use, chat, person, seconds, seen: seen); done = true; }, seen?.Id);
         return done;
     }
     public Task RevokeFiles(string id) => Run(() => Engine.RevokeFiles(id));

@@ -241,6 +241,7 @@ internal sealed class Notices(Home home)
         (Acted, "connected") => "You connected",
         (Resolved, "answered") => "An earlier permission answered it",
         (Resolved, "left") => "The agent left",
+        (Resolved, "moved") => "The agent went on with a new session",
         (Resolved, "off") => "Approvals were switched off",
         (Resolved, "takenBack") => "The files were taken back",
         (Resolved, "expired") => "The files expired",

@@ -104,6 +104,9 @@ public sealed record AllowedAgent(string Id, string ChatId, string Agent, string
     }
 }
 
+/// <summary>A yes to something that is no longer what the card showed. Nothing was allowed: the user looks again.</summary>
+public sealed class ApprovalChanged() : AMError("Nothing was allowed: something about this question is new. Look at it again.");
+
 public sealed class ApprovalWait(string notice, bool denied) : Exception(notice), IEquatable<ApprovalWait>
 {
     public string Notice => Message;
@@ -240,6 +243,9 @@ public static partial class Doorbell
 
     internal const string Overtaken =
         "agents-messager: your earlier request is closed: the setting was changed meanwhile. Look at it first, and ask again only if it is still needed.";
+
+    internal const string Moved =
+        "agents-messager: a question to your user from before this session (after a clear or a restart) was closed unanswered, and nothing was approved. Ask again only if you still need it; otherwise do nothing.";
 
     internal const string GateOff = "agents-messager: your user no longer asks to approve agents. Retry what you were doing.";
 }

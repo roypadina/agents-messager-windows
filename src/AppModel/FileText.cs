@@ -107,7 +107,7 @@ public sealed record FileCard(string Headline, string Title, string Place, strin
     public static ImmutableList<FileQuestion.Item> Sorted(FileQuestion q) =>
         [.. q.Items.OrderBy(i => i.Secret is not null ? 0 : FileText.Warning(i, q.Use == FileUse.Send) is not null ? 1 : 2)];
 
-    public static FileCard Of(FileQuestion q)
+    public static FileCard Of(FileQuestion q, bool changed = false)
     {
         var sending = q.Use == FileUse.Send;
         var who = Shown.Plain(q.With);
@@ -115,7 +115,9 @@ public sealed record FileCard(string Headline, string Title, string Place, strin
         var first = all[0];
         var fits = all.Count <= Most;
         var room = all.Count == 1 ? 90 : 28;
-        var lines = new List<string> { FileText.Line(first, sending, room) };
+        var lines = new List<string>();
+        if (changed) lines.Add(ApprovalText.Changed);
+        lines.Add(FileText.Line(first, sending, room));
         if (sending) lines.Add(FileText.From(first));
         if (FileText.Warning(first, sending) is { } warning) lines.Add(warning);
         if (first is { Note: { Length: > 0 } note, Lies: false, Secret: null }) lines.Add("Not saved yet: " + note);

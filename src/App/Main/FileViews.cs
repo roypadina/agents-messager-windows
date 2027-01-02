@@ -14,7 +14,7 @@ using static AgentsMessager.App.MainParts;
 namespace AgentsMessager.App;
 
 /// <summary>What the cards of files can do; the session view sets it. `CanSave`: one of my agents takes part in the session.</summary>
-internal sealed record FileActions(ImmutableDictionary<string, FileProgress> Progress, bool CanSave, Action<string, string> Save, Action<string, string> Refuse, Action<string> Reveal);
+internal sealed record FileActions(ImmutableDictionary<string, FileProgress> Progress, bool CanSave, Action<string, FileItem> Save, Action<string, string> Refuse, Action<string> Reveal);
 
 /// <summary>Files on their way out.</summary>
 internal sealed record UploadRow(string Id, string Names, int Done, int Total, string? Why)

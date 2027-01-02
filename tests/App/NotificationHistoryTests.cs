@@ -17,6 +17,7 @@ public sealed class NotificationHistoryTests : World
     [InlineData(RequestEnd.Denied, Acted, NoticeWho.You, "denied", "You denied it")]
     [InlineData(RequestEnd.Answered, Resolved, NoticeWho.App, "answered", "An earlier permission answered it")]
     [InlineData(RequestEnd.Left, Resolved, NoticeWho.App, "left", "The agent left")]
+    [InlineData(RequestEnd.Moved, Resolved, NoticeWho.App, "moved", "The agent went on with a new session")]
     [InlineData(RequestEnd.Off, Resolved, NoticeWho.App, "off", "Approvals were switched off")]
     [InlineData(RequestEnd.Elsewhere, Resolved, NoticeWho.App, "elsewhere", "It no longer waits for you")]
     public async Task ApprovalEndings(RequestEnd reason, string what, string who, string code, string sentence)
