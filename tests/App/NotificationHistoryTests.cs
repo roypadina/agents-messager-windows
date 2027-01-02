@@ -166,6 +166,38 @@ public sealed class NotificationHistoryTests : World
         Assert.True(failed);
     }
 
+    [Theory]
+    [InlineData("claude · PRIVATE-FIXTURE-MARKER", "/made-up/PRIVATE-FIXTURE-MARKER", "claude · Noam")]
+    [InlineData("My Agent · a · b", @"C:\made-up\a · b\", "My Agent · Noam")]
+    [InlineData("Review agent", "/made-up/PRIVATE-FIXTURE-MARKER", "Review agent · Noam")]
+    [InlineData("claude", "/", "claude · Noam")]
+    public void AnUnnamedAgentIsKeptWithoutItsFolder(string name, string cwd, string place) =>
+        Assert.Equal(place, Notices.Approval(new(Guid.NewGuid().ToString(), "s", "t", "claude", name, cwd, "chat", "Topic", "Noam", true, At, null))!.Place);
+
+    [Fact]
+    public async Task ASecondPresentationStillWaitsForAFileThatIsOnItsWay()
+    {
+        var notices = new Notices(new Home(Dirs.New()));
+        var rest = Question();
+        var both = rest with { Items = [rest.Items[0], rest.Items[0] with { Id = "saving" }] };
+        notices.PresentFiles(both, At);
+        notices.PresentFiles(rest, At.AddSeconds(1));
+        notices.FileQuestionEnded(rest.Id, new(FileEnd.Saved, "saving", true), At.AddSeconds(2));
+        Assert.Equal("saved", (await Entries(notices)).Single().Steps.Last().Code);
+    }
+
+    [Fact]
+    public async Task SavingTheDaysKeepsWhatAnAgentChangedMeanwhile()
+    {
+        var local = await Person("Dana");
+        var settings = local.Model.Settings;
+        await local.Engine.ExcludeFolder("~/fixture", exclude: true, "app");
+        Assert.Null(await settings.SaveHistoryDays(30));
+        settings.HistoryDaysSaved(30);
+        Assert.Equal(30, settings.HistoryDays);
+        Assert.Equal((30, "~/fixture"), (AppSettings.Load(local.Home).HistoryDays, Assert.Single(AppSettings.Load(local.Home).Folders)));
+    }
+
     [Fact]
     public async Task OnlyDisplayedNamesTopicAndOpaqueRefsAreKept()
     {
@@ -284,7 +316,7 @@ public sealed class NotificationHistoryTests : World
     }
 
     [Fact]
-    public async Task AChatThatEndedWhileSnoozedResolvesEvenWithAnotherRequestAhead()
+    public async Task ASnoozedChatIsCheckedOnlyWhenItsReminderCanCome()
     {
         var local = await Person("Dana");
         var remote = await Person("Noam");
@@ -292,15 +324,19 @@ public sealed class NotificationHistoryTests : World
         var chat = await OpenChat(remote, local, "Dana", "Review", "Fixture");
         var now = DateTimeOffset.UtcNow;
         var notices = new Notices(local.Home);
+        var free = false;
         var popup = new PopupModel(local.Engine, _ => { }, () => now)
         {
-            Notices = notices, CanShowReminder = () => false, Schedule = (_, _) => { }
+            Notices = notices, CanShowReminder = () => free, Schedule = (_, _) => { }
         };
         await popup.Show(chat);
         popup.PresentNotice(popup.Current!);
         popup.Snooze(TimeSpan.FromMinutes(15));
         await local.Engine.Terminate(chat);
         now += TimeSpan.FromMinutes(16);
+        await popup.CheckSnoozes();
+        Assert.Equal(Snoozed, Assert.Single(await Entries(notices)).Steps.Last().What);  // another card is up: nothing is decided yet
+        free = true;
         await popup.CheckSnoozes();
         Assert.Null(popup.Current);
         var step = Assert.Single(await Entries(notices)).Steps.Last();

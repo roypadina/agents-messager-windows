@@ -10,6 +10,7 @@ internal sealed partial class PopupQueue
     private Guid? visibleNotice;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PadinaDesign.PDPopupSpot, object> recorded = new();
     private bool reviewingNotice;
+    private Guid? reviewed;  // its card comes from a click in the history
 
     internal event Action? HistoryChanged;
     internal Func<NoticeEntry, bool> OtherSheet { get; set; } = _ => false;
@@ -33,7 +34,7 @@ internal sealed partial class PopupQueue
         var question = entry.Refs.GetValueOrDefault("question");
         var pairing = entry.Refs.GetValueOrDefault("pairing");
         if (app.Pairing is { } sheet && (pairing is null || sheet.Info?.Id != pairing)) return RequestState.Queued;
-        if (app.ReviewingFiles is { } reviewing && question != reviewing) return RequestState.Queued;
+        if (app.Reviewed is { } reviewing && question != reviewing.Id) return RequestState.Queued;
         if (entry.Kind == "pairing" && app.Card is not null && cardInfo?.Id != pairing) return RequestState.Queued;
         if (same || question is not null && app.ReviewingFiles == question || pairing is not null && app.Pairing?.Info?.Id == pairing)
             return RequestState.Waiting;
@@ -76,6 +77,7 @@ internal sealed partial class PopupQueue
         switch (entry.Kind)
         {
             case "approval" when approvals.FirstOrDefault(r => HistoryAvailability.Matches(r, entry)) is { } request:
+                reviewed = entry.Id;
                 app.RevealApproval(request.Id);
                 Schedule();
                 break;
@@ -84,6 +86,7 @@ internal sealed partial class PopupQueue
                 if (app.ReviewingFiles == question.Id) bringFiles(question.Chat);
                 else
                 {
+                    reviewed = entry.Id;
                     app.RevealFiles(question.Id);
                     Schedule();
                 }
@@ -91,7 +94,11 @@ internal sealed partial class PopupQueue
             case "pairing" when pairings.FirstOrDefault(p => p.Id == entry.Refs.GetValueOrDefault("pairing") &&
                 HistoryAvailability.Waits(p, at)) is { } pairing:
                 if (pairing.Role != "inviter" || app.Pairing?.Info?.Id == pairing.Id) bringPairing(pairing);
-                else app.RevealPairing(pairing);
+                else
+                {
+                    reviewed = entry.Id;
+                    app.RevealPairing(pairing);
+                }
                 break;
         }
     }
@@ -117,6 +124,11 @@ internal sealed partial class PopupQueue
         {
             window = Window.GetWindow(sign);
             if (window is not null) window.IsVisibleChanged += VisibilityChanged;
+            if (window is not null && reviewed == entry.Id)
+            {
+                reviewed = null;
+                HistorySheetGuard.Attach(window, focus: false);
+            }
             Seen();
         };
         sign.Unloaded += (_, _) =>

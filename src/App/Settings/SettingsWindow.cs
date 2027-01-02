@@ -82,7 +82,9 @@ internal sealed class SettingsWindow : PDWindow
         var days = new NoticeDaysSetting(model.HistoryDays, records.Count, async (value, at) =>
         {
             if (!await records.Trim(value, at).ConfigureAwait(false)) return "Could not trim the notification history.";
-            return await dispatcher.InvokeAsync(() => model.SaveHistoryDays(value));
+            if (await model.SaveHistoryDays(value).ConfigureAwait(false) is { } problem) return problem;
+            await dispatcher.InvokeAsync(() => model.HistoryDaysSaved(value));
+            return null;
         });
         PairingSheet.Observe(days, model, () => { if (days.Value != model.HistoryDays) days.Value = model.HistoryDays; });
         var changingApproval = false;

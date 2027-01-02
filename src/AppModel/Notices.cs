@@ -108,7 +108,9 @@ internal sealed class Notices(Home home)
         var time = at ?? DateTimeOffset.UtcNow;
         _ = Queue(() =>
         {
-            fileRuns[question.Id] = new FileRun(question);
+            var run = new FileRun(question);
+            if (fileRuns.TryGetValue(question.Id, out var earlier)) run.Items.UnionWith(earlier.Items);  // one can still be on its way
+            fileRuns[question.Id] = run;
             History.Present(Files(question), at: time);
         });
     }
@@ -183,7 +185,14 @@ internal sealed class Notices(Home home)
         };
         var refs = new Dictionary<string, string> { ["request"] = request.Id };
         if (request.ChatId is { } chat) refs["chat"] = chat;
-        return new() { Id = id, Kind = "approval", Title = title, Place = Place(request.Name, person ?? ""), Refs = refs };
+        return new() { Id = id, Kind = "approval", Title = title, Place = Place(AgentName(request), person ?? ""), Refs = refs };
+    }
+
+    /// <summary>An agent without a name is called after its folder on the card. The file gets only which agent it is.</summary>
+    private static string AgentName(ApprovalRequest request)
+    {
+        var folder = " · " + Engine.FolderLabel(request.Cwd);
+        return folder.Length > 3 && request.Name.EndsWith(folder, StringComparison.Ordinal) ? request.Name[..^folder.Length] : request.Name;
     }
 
     internal static NoticeEntry Files(FileQuestion question)

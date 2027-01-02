@@ -179,7 +179,6 @@ internal sealed partial class PopupQueue : IDisposable
     private bool scheduled;
     private bool disposed;
     private bool waitingForUser;
-    private long lastSessionPresentation;
 
     internal bool IsShowing => popup is not null;
 
@@ -198,13 +197,7 @@ internal sealed partial class PopupQueue : IDisposable
         Update();
     }
 
-    private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(AppModel.HiddenApprovals) or nameof(AppModel.HiddenFiles))
-            foreach (var (key, spot) in requestSpots)
-                if ((key.Approval ? app.HiddenApprovals : app.HiddenFiles).Contains(key.Id)) recorded.Remove(spot);
-        Schedule();
-    }
+    private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Schedule();
     private void Schedule()
     {
         if (scheduled || disposed) return;
@@ -278,14 +271,8 @@ internal sealed partial class PopupQueue : IDisposable
         // Keep the card the user is already reading. Then show the highest-priority one still waiting.
         if (item is not null && (showingSpot == sessionSpot || approval is null && pairing is null && files is null))
         {
-            var currentSpot = sessionSpot!;
-            if (lastSessionPresentation != session.Presentation)
-            {
-                lastSessionPresentation = session.Presentation;
-                recorded.Remove(currentSpot);
-            }
             var entry = Notices.Session(session.NoticeId(item.ChatId), item);
-            Show(currentSpot, item, () => PopupCards.Session(session, item, app), session.Seconds(),
+            Show(sessionSpot!, item, () => PopupCards.Session(session, item, app), session.Seconds(),
                 reason =>
                 {
                     if (reason == PDPopupCloseReason.TimedOut) session.TimeOut();
@@ -404,6 +391,7 @@ internal sealed partial class PopupQueue : IDisposable
         NoticeEntry? entry, Action present)
     {
         if (showingSpot == spot && Equals(snapshot, value)) return;
+        if (showingSpot != spot) recorded.Remove(spot);  // another card was here, or none: this one comes (back)
         Clear();
         var token = new object();
         (showingSpot, snapshot, presentation) = (spot, value, token);

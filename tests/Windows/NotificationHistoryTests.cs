@@ -137,6 +137,47 @@ public sealed class NotificationHistoryTests
     });
 
     [Fact]
+    public Task ACardThatWasPushedAsideIsShownAgainAndOneFromHistoryIgnoresTheFirstClick() => WpfHost.Run(async () =>
+    {
+        await using var world = new PictureWorld();
+        var (dana, _, open, _) = await world.Fixture();
+        await dana.Engine.SetApprovalGate(true);
+        await dana.Model.Refresh();
+        var notices = dana.Model.Notices = new Notices(dana.Peer.Home);
+        foreach (var waiting in dana.Model.Approvals) dana.Model.HideApproval(waiting.Id);
+        var approval = dana.Model.Approvals.First(r => r.ChatId == open);
+        var question = Question();
+        SetFiles(dana.Model, question);
+        using var offscreen = new OffscreenPopups();
+        using var queue = Queue(dana);
+        using (var host = new PopupHost(offscreen.Root)) await host.Show();
+
+        await queue.ReviewFromHistory(Notices.Approval(approval)!, _ => { }, _ => { });
+        Assert.Contains(approval.Id, dana.Model.HiddenApprovals);  // the file card is in front: nothing moves
+        dana.Model.RevealApproval(approval.Id);
+        await Idle();
+        using (var host = new PopupHost(offscreen.Root)) await host.Show();
+        dana.Model.HideApproval(approval.Id);
+        await Idle();
+        using (var host = new PopupHost(offscreen.Root)) await host.Show();
+        await notices.Flush();
+        var files = (await notices.History.Load()).Entries.Single(e => e.Kind == "files");
+        Assert.Equal([NoticeWhat.Shown, NoticeWhat.ShownAgain], files.Steps.Select(s => s.What));
+
+        dana.Model.HideFiles(question.Id);
+        await Idle();
+        await queue.ReviewFromHistory(Notices.Approval(approval)!, _ => { }, _ => { });
+        await Idle();
+        using (var host = new PopupHost(offscreen.Root))
+        {
+            await host.Show();
+            var early = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseDownEvent };
+            host.Window.RaiseEvent(early);
+            Assert.True(early.Handled);
+        }
+    });
+
+    [Fact]
     public Task CtrlYRemainsRedoInEditorsAndTheTrayReachesHistory() => WpfHost.Run(() =>
     {
         Assert.True(PanelParts.HistoryShortcut(Key.Y, ModifierKeys.Control, new Button()));

@@ -277,15 +277,19 @@ internal static class Program
                 sheet.Bring();
                 HistorySheetGuard.Attach(sheet);
             }
+            else HistorySheetGuard.Attach(main);
         }
 
         private void BringPairingReview(PairingInfo info)
         {
             ShowMain(MainTab.Connections, true, requireName: false);
             start.Model!.Review(info, fromHistory: true);
-            if (pairing is not { } sheet) return;
-            sheet.Bring();
-            HistorySheetGuard.Attach(sheet);
+            if (pairing is { } sheet)
+            {
+                sheet.Bring();
+                HistorySheetGuard.Attach(sheet);
+            }
+            else if (main is not null) HistorySheetGuard.Attach(main);
         }
 
         private void Built()
@@ -313,7 +317,12 @@ internal static class Program
                 OtherSheet = OtherSheet
             };
             history = new(start.Notices!, model, popups, kit.Updater,
-                chat => { model.Select(chat); ShowMain(MainTab.Chats, true); }, BringFileReview, BringPairingReview);
+                chat =>
+                {
+                    model.Select(chat);
+                    ShowMain(MainTab.Chats, true);
+                    HistorySheetGuard.Attach(main);  // its Decline and Save buttons can be under a double click
+                }, BringFileReview, BringPairingReview);
             tray = new StatusTray(model, actions, popups.ReviewApprovals, popups.ReviewFiles, kit);
         }
 

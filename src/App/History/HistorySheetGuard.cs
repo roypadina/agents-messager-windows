@@ -9,14 +9,27 @@ internal static class HistorySheetGuard
 {
     internal static bool AcceptsMouse(TimeSpan elapsed) => elapsed >= TimeSpan.FromMilliseconds(700);
 
-    private sealed class Gate { internal long Opened; }
+    private sealed class Gate
+    {
+        internal long Opened;
+        internal bool WaitsForWindow, KeyPressed;
+    }
     private static readonly ConditionalWeakTable<Window, Gate> gates = new();
 
-    internal static void Attach(Window window)
+    /// <summary>The click or key that was meant for the history must not reach this window. A pop-up never takes the focus.</summary>
+    internal static void Attach(Window window, bool focus = true)
     {
         var gate = gates.GetValue(window, Register);
-        gate.Opened = Stopwatch.GetTimestamp();
+        (gate.Opened, gate.WaitsForWindow, gate.KeyPressed) = (Stopwatch.GetTimestamp(), !window.IsVisible, false);
+        if (!focus) return;
         if (window.IsLoaded) Focus(window);
+        else window.Loaded += Once;
+
+        void Once(object sender, RoutedEventArgs e)
+        {
+            window.Loaded -= Once;
+            Focus(window);
+        }
     }
 
     private static Gate Register(Window window)
@@ -25,7 +38,7 @@ internal static class HistorySheetGuard
         bool Ready() => AcceptsMouse(Stopwatch.GetElapsedTime(gate.Opened));
         window.IsVisibleChanged += (_, _) =>
         {
-            if (window.IsVisible) gate.Opened = Stopwatch.GetTimestamp();
+            if (window.IsVisible && gate.WaitsForWindow) (gate.Opened, gate.WaitsForWindow) = (Stopwatch.GetTimestamp(), false);
         };
         void Guard(object sender, MouseButtonEventArgs e)
         {
@@ -35,9 +48,10 @@ internal static class HistorySheetGuard
         window.PreviewMouseUp += Guard;
         window.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key is Key.Enter or Key.Space && (!Ready() || e.IsRepeat)) e.Handled = true;
+            if (e.Key is not (Key.Enter or Key.Space)) return;
+            if (!Ready() || e.IsRepeat && !gate.KeyPressed) e.Handled = true;  // still held down from the history
+            else gate.KeyPressed = true;
         };
-        window.Loaded += (_, _) => Focus(window);
         return gate;
     }
 

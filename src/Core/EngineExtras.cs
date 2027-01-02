@@ -57,11 +57,16 @@ public sealed partial class Engine
             return name;
 
         var agent = CleanLine(st.Info.Agent);
-        var cwd = st.Info.Cwd.Replace('\\', '/').TrimEnd('/');
+        var dir = FolderLabel(st.Info.Cwd);
+        return dir.Length == 0 ? agent : $"{agent} · {dir}";
+    }
+
+    internal static string FolderLabel(string folder)
+    {
+        var cwd = folder.Replace('\\', '/').TrimEnd('/');
         // Use either separator regardless of the host, and omit the folder label for roots.
         var leaf = cwd is [var drive, ':'] && char.IsAsciiLetter(drive) ? "" : cwd[(cwd.LastIndexOf('/') + 1)..];
-        var dir = Text.Prefix(CleanLine(leaf), 40);
-        return dir.Length == 0 ? agent : $"{agent} · {dir}";
+        return Text.Prefix(CleanLine(leaf), 40);
     }
 
     // The name is local. The wire agent label stays the slug.

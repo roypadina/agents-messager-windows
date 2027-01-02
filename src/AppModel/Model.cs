@@ -818,7 +818,6 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
     private readonly Queue<Item> ready = new();
     private bool showingReady;
     private long presentation;
-    internal long Presentation => presentation;
     internal Notices? Notices { get; set; }
     private readonly Dictionary<string, Guid> noticeIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> missed = new(StringComparer.Ordinal);
@@ -918,12 +917,7 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
     internal void Snooze(TimeSpan duration)
     {
         if (Current is not { } item) return;
-        snoozes.Later(item.ChatId, duration, () => ready.Enqueue(item), async () =>
-        {
-            if (await StillWaiting(item)) return true;
-            Step(item, NoticeWhat.Resolved, NoticeWho.Elsewhere, "elsewhere");
-            return false;
-        });
+        snoozes.Later(item.ChatId, duration, () => ready.Enqueue(item));
         Step(item, NoticeWhat.Snoozed, until: (now?.Invoke() ?? DateTimeOffset.UtcNow) + duration);
         Close();
     }
@@ -934,13 +928,6 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
         await ShowReady();
     }
 
-    private async Task<bool> StillWaiting(Item item)
-    {
-        var chat = (await Engine.ChatList()).FirstOrDefault(c => c.ChatId == item.ChatId);
-        return chat is not null && (item.IsRequest ? chat.State == ChatState.Request
-            : chat.State != ChatState.Closed && chat.UnreadUnattended > 0);
-    }
-
     private async Task ShowReady()
     {
         if (Current is not null || showingReady) return;
@@ -949,10 +936,11 @@ public sealed class PopupModel(Engine engine, Action<string> copy, Func<DateTime
         {
             while (CanShowReminder() && ready.TryPeek(out var item))
             {
-                var stillWaiting = await StillWaiting(item);
+                var chat = (await Engine.ChatList()).FirstOrDefault(c => c.ChatId == item.ChatId);
                 if (!CanShowReminder()) break;
                 ready.Dequeue();
-                if (!stillWaiting)
+                if (chat is null || (item.IsRequest ? chat.State != ChatState.Request
+                    : chat.State == ChatState.Closed || chat.UnreadUnattended <= 0))
                 {
                     Step(item, NoticeWhat.Resolved, NoticeWho.Elsewhere, "elsewhere");
                     continue;
@@ -1074,16 +1062,18 @@ public sealed class SettingsModel : Observable
         Save(s => s with { PopupSeconds = PopupSeconds });
     }
 
-    internal string? SaveHistoryDays(int days)
+    /// <summary>In the engine's turn: an agent can change the same file. Then <see cref="HistoryDaysSaved"/> on the window's thread.</summary>
+    internal async Task<string?> SaveHistoryDays(int days)
     {
         try
         {
-            (AppSettings.Load(Home) with { HistoryDays = days }).Save(Home);
-            HistoryDays = days;
+            await Engine.On(() => (AppSettings.Load(Home) with { HistoryDays = days }).Save(Home)).ConfigureAwait(false);
             return null;
         }
         catch (Exception) { return "Could not save how long notification history is kept."; }
     }
+
+    internal void HistoryDaysSaved(int days) => HistoryDays = days;
 
     public async Task ReloadApprovals()
     {
