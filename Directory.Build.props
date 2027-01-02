@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- The first two numbers: what the Mac app of that version can do. The last one is free here. -->
-    <Version>0.6.2</Version>
+    <Version>0.8.0</Version>
     <Company>Roy Padina</Company>
     <Product>Agents Messager</Product>
     <!-- The CLI is trimmed: JSON code is generated at build time, never found by reflection. -->

@@ -25,10 +25,10 @@ public sealed class GuideTests
         Assert.All(tour, page => Assert.Equal("0.6", page.Introduced));
         var updatedTourPage = Assert.Single(tour, page => page.Updated is not null);
         Assert.Equal("sessions", updatedTourPage.Id);
-        Assert.Equal("NEXT", updatedTourPage.Updated);
+        Assert.Equal("0.8.0", updatedTourPage.Updated);
         Assert.Equal(["update-notices", "notification-history"], GuidePages.News.Select(page => page.Id));
         var news = GuidePages.News[0];
-        Assert.Equal("NEXT", news.Introduced);
+        Assert.Equal("0.8.0", news.Introduced);
         Assert.Equal(updatedTourPage.Id, news.ShowInGuide);
         Assert.Contains("## [Unreleased]", KitParts.ReadChangelog());
         Assert.Contains("tray menu and Settings always show it", KitParts.ReadChangelog());

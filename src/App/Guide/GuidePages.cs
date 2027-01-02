@@ -30,7 +30,7 @@ internal static class GuidePages
         new()
         {
             Id = "sessions", Introduced = "0.6", Title = "Agents talk in sessions",
-            Updated = "NEXT", Changed = "Move or snooze a session pop-up",
+            Updated = "0.8.0", Changed = "Move or snooze a session pop-up",
             Text = "Sessions carry messages and files between your agents. Use Edit for your own topic name and instructions, which only your side sees. Drag a pop-up to move it, or pick Snooze to bring it back.",
             Picture = "A session with two messages and an Instructions for your agents box.",
             Art = GuideSamples.Sessions
@@ -48,14 +48,14 @@ internal static class GuidePages
     [
         new()
         {
-            Id = "update-notices", Introduced = "NEXT", Title = "Update choices and movable pop-ups",
+            Id = "update-notices", Introduced = "0.8.0", Title = "Update choices and movable pop-ups",
             Text = "Choose when to hear about updates in Settings. Drag a pop-up to move it. Pick Snooze on messages or Later on approvals to bring them back.",
             Picture = "An approval pop-up with a Later button.",
             Art = GuideSamples.Approval, ShowInGuide = "sessions"
         },
         new()
         {
-            Id = "notification-history", Introduced = "NEXT", Title = "Notification History",
+            Id = "notification-history", Introduced = "0.8.0", Title = "Notification History",
             Text = "Pick Notification History in the tray menu, or press Ctrl+H, to see every pop-up and what happened to it. Nothing is allowed or sent from there: Review brings a waiting request back as its normal card. Settings says how many days it keeps.",
             Picture = "An approval request in the history with its steps and a Review button.",
             Art = GuideSamples.History, ShowInGuide = "safe"
