@@ -185,7 +185,7 @@ internal sealed class MainWindow : PDWindow
             {
                 case Key.W: Close(); break;
                 case Key.OemComma when page.ShowSettings is not null: page.ShowSettings(); break;
-                case Key.Y when page.ShowHistory is not null && PanelParts.HistoryShortcut(e.Key, keys, Keyboard.FocusedElement):
+                case Key.H when page.ShowHistory is not null:
                     page.ShowHistory(); break;
                 case Key.Q: Quit(); break;
                 case Key.M: WindowState = WindowState.Minimized; break;

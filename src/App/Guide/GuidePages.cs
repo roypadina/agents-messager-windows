@@ -56,7 +56,7 @@ internal static class GuidePages
         new()
         {
             Id = "notification-history", Introduced = "NEXT", Title = "Notification History",
-            Text = "Pick Notification History in the tray menu, or press Ctrl+Y, to see every pop-up and what happened to it. Nothing is allowed or sent from there: Review brings a waiting request back as its normal card. Settings says how many days it keeps.",
+            Text = "Pick Notification History in the tray menu, or press Ctrl+H, to see every pop-up and what happened to it. Nothing is allowed or sent from there: Review brings a waiting request back as its normal card. Settings says how many days it keeps.",
             Picture = "An approval request in the history with its steps and a Review button.",
             Art = GuideSamples.History, ShowInGuide = "safe"
         }

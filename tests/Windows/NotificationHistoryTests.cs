@@ -178,12 +178,11 @@ public sealed class NotificationHistoryTests
     });
 
     [Fact]
-    public Task CtrlYRemainsRedoInEditorsAndTheTrayReachesHistory() => WpfHost.Run(() =>
+    public Task CtrlHAndTheTrayReachHistory() => WpfHost.Run(() =>
     {
-        Assert.True(PanelParts.HistoryShortcut(Key.Y, ModifierKeys.Control, new Button()));
-        Assert.False(PanelParts.HistoryShortcut(Key.Y, ModifierKeys.Control, new TextBox()));
-        Assert.False(PanelParts.HistoryShortcut(Key.Y, ModifierKeys.Control, new RichTextBox()));
-        Assert.False(PanelParts.HistoryShortcut(Key.Y, ModifierKeys.Control | ModifierKeys.Shift, null));
+        Assert.True(PanelParts.HistoryShortcut(Key.H, ModifierKeys.Control));
+        Assert.False(PanelParts.HistoryShortcut(Key.Y, ModifierKeys.Control));
+        Assert.False(PanelParts.HistoryShortcut(Key.H, ModifierKeys.Control | ModifierKeys.Shift));
         var opened = 0;
         var actions = new WindowActions(_ => { }, () => { }, () => { }, () => { }, () => { }, History: () => opened++);
         var names = StatusTray.Menu(actions, false, () => { }, [], new("Check for Updates"), [], [], () => { }).ToList();

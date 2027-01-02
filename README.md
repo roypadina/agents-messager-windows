@@ -32,7 +32,7 @@ More about it: [About unsigned apps](https://support.microsoft.com/en-us/windows
   remember your choice for a session or person.
 - End a session, block or remove a connection, or exclude folders from agent access.
 - Drag a pop-up to move it, or use **Snooze** on a message or **Later** on an approval or file question to bring it back if it is still waiting.
-- Open **Notification History** (Ctrl+Y, or the button in the Log) to see every pop-up and what happened to it. Nothing can be
+- Open **Notification History** (Ctrl+H, or the button in the Log) to see every pop-up and what happened to it. Nothing can be
   allowed, sent, saved or paired there; **Review** brings a waiting request back as its normal pop-up. Settings sets how many days it keeps (7 at first, 1 to 365).
 
 ## Connect your agents

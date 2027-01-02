@@ -50,7 +50,7 @@ internal static class PanelParts
         {
             if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.OemComma && settings is not null)
                 settings();
-            else if (history is not null && HistoryShortcut(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
+            else if (history is not null && HistoryShortcut(e.Key, Keyboard.Modifiers))
                 history();
             else if ((Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W) || (escape && e.Key == Key.Escape))
                 window.Close();
@@ -59,8 +59,8 @@ internal static class PanelParts
         };
     }
 
-    internal static bool HistoryShortcut(Key key, ModifierKeys modifiers, IInputElement? focus) =>
-        key == Key.Y && modifiers == ModifierKeys.Control && focus is not System.Windows.Controls.Primitives.TextBoxBase and not PasswordBox;
+    internal static bool HistoryShortcut(Key key, ModifierKeys modifiers) =>
+        key == Key.H && modifiers == ModifierKeys.Control;
 
     internal static void Open(Uri uri, Action<string> error)
     {

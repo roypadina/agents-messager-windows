@@ -65,7 +65,7 @@ internal sealed class StatusTray : IDisposable
         new("Connections…", () => actions.Tab(MainTab.Connections)),
         new("Add connection…", actions.Add),
         new("Log…", () => actions.Tab(MainTab.Log)),
-        .. (actions.History is { } history ? new[] { new PDMenuEntry(HistoryDisplay.Title, history, "Ctrl+Y", PDGlyph.History) } : []),
+        .. (actions.History is { } history ? new[] { new PDMenuEntry(HistoryDisplay.Title, history, "Ctrl+H", PDGlyph.History) } : []),
         null,
         update,
         null,
